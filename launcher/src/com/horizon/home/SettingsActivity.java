@@ -79,12 +79,38 @@ public class SettingsActivity extends Activity {
 
         TextView h = V.text(this, "horizon", 26, 800, 0xFFFFFFFF);
         list.addView(h);
-        TextView sub = U.text(this, "Ad-free by design · no tracking · your XGIMI home", 13, 0x99FFFFFF, U.REG);
+        TextView sub = U.text(this, "Ad-free by design · CloudStream extensions · your XGIMI home", 13, 0x99FFFFFF, U.REG);
         list.addView(sub, U.llp(U.WRAP, U.WRAP, 0, 8, 0, 6));
 
-        section("ARTWORK");
-        choice("Change title every", U.P_HERO_SECS, 12,
-                new int[] {8, 12, 20, 30, 60}, new String[] {"8 seconds", "12 seconds", "20 seconds", "30 seconds", "1 minute"});
+        section("CLOUDSTREAM EXTENSIONS");
+        action("Add repository or extension", () -> "A repository code or link, or an extension's .cs3 link", this::addExtension);
+        action("Repositories & extensions", () -> com.horizon.home.cs.CsBridge.extensionsSummary(),
+                () -> com.horizon.home.cs.CsActivity.openSettings(this));
+        action("Update all extensions", () -> "Install newer versions from their repositories", com.horizon.home.cs.CsBridge::updateAll);
+        final com.horizon.home.cs.Settings cs = com.horizon.home.cs.Settings.INSTANCE;
+        action("Update extensions automatically", () -> cs.getAutoUpdateExtensions() ? "On" : "Off",
+                () -> cs.setAutoUpdateExtensions(!cs.getAutoUpdateExtensions()));
+        action("Start the best source by itself", () -> cs.getAutoPlay() ? "On" : "Off \u00b7 you choose the source",
+                () -> cs.setAutoPlay(!cs.getAutoPlay()));
+        action("Prepare sources on the title page", () -> cs.getPrepareSources() ? "On" : "Off",
+                () -> cs.setPrepareSources(!cs.getPrepareSources()));
+        final int[] waits = {20, 40, 60, 90};
+        action("Look for sources for", () -> cs.getSourcesTimeoutSeconds() + " seconds", () -> {
+            int i = 0;
+            while (i < waits.length && waits[i] != cs.getSourcesTimeoutSeconds()) i++;
+            cs.setSourcesTimeoutSeconds(waits[(i + 1) % waits.length]);
+        });
+        final int[] qualities = {0, 2160, 1080, 720};
+        final String[] qualityNames = {"Best available", "4K", "1080p", "720p"};
+        action("Preferred quality", () -> {
+            for (int i = 0; i < qualities.length; i++) if (qualities[i] == cs.getPreferredQuality()) return qualityNames[i];
+            return qualityNames[0];
+        }, () -> {
+            int i = 0;
+            while (i < qualities.length && qualities[i] != cs.getPreferredQuality()) i++;
+            cs.setPreferredQuality(qualities[(i + 1) % qualities.length]);
+        });
+        action("Preferred audio languages", () -> cs.getAudioLanguage().isEmpty() ? "Any" : cs.getAudioLanguage(), this::editLanguages);
 
         section("LOOK");
         choice("Screen edge margin", "edge", 64, new int[] {48, 64, 80, 96},
@@ -141,36 +167,6 @@ public class SettingsActivity extends Activity {
                                 + "; am start -n " + getPackageName() + "/.HomeActivity");
             }
         });
-
-        section("CLOUDSTREAM EXTENSIONS");
-        action("Add repository or extension", () -> "A repository code or link, or an extension's .cs3 link", this::addExtension);
-        action("Repositories & extensions", () -> com.horizon.home.cs.CsBridge.extensionsSummary(),
-                () -> com.horizon.home.cs.CsActivity.openSettings(this));
-        action("Update all extensions", () -> "Install newer versions from their repositories", com.horizon.home.cs.CsBridge::updateAll);
-        final com.horizon.home.cs.Settings cs = com.horizon.home.cs.Settings.INSTANCE;
-        action("Update extensions automatically", () -> cs.getAutoUpdateExtensions() ? "On" : "Off",
-                () -> cs.setAutoUpdateExtensions(!cs.getAutoUpdateExtensions()));
-        action("Start the best source by itself", () -> cs.getAutoPlay() ? "On" : "Off \u00b7 you choose the source",
-                () -> cs.setAutoPlay(!cs.getAutoPlay()));
-        action("Prepare sources on the title page", () -> cs.getPrepareSources() ? "On" : "Off",
-                () -> cs.setPrepareSources(!cs.getPrepareSources()));
-        final int[] waits = {20, 40, 60, 90};
-        action("Look for sources for", () -> cs.getSourcesTimeoutSeconds() + " seconds", () -> {
-            int i = 0;
-            while (i < waits.length && waits[i] != cs.getSourcesTimeoutSeconds()) i++;
-            cs.setSourcesTimeoutSeconds(waits[(i + 1) % waits.length]);
-        });
-        final int[] qualities = {0, 2160, 1080, 720};
-        final String[] qualityNames = {"Best available", "4K", "1080p", "720p"};
-        action("Preferred quality", () -> {
-            for (int i = 0; i < qualities.length; i++) if (qualities[i] == cs.getPreferredQuality()) return qualityNames[i];
-            return qualityNames[0];
-        }, () -> {
-            int i = 0;
-            while (i < qualities.length && qualities[i] != cs.getPreferredQuality()) i++;
-            cs.setPreferredQuality(qualities[(i + 1) % qualities.length]);
-        });
-        action("Preferred audio languages", () -> cs.getAudioLanguage().isEmpty() ? "Any" : cs.getAudioLanguage(), this::editLanguages);
 
         section("LIVE TV");
         action("Open Live TV", () -> "Channels and the TV guide", () -> com.horizon.home.cs.CsActivity.openLive(this));
