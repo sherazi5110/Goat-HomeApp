@@ -32,7 +32,8 @@ rem -- hand over your settings (kept only on the projector) --
 set "X="
 if not "%NAME%"=="" set X=%X% --es name "%NAME%"
 if not "%TMDB_KEY%"=="" set X=%X% --es tmdb "%TMDB_KEY%"
-if not "%LIVETV%"=="" set X=%X% --es livetv "%LIVETV%"
+if not "%CS_REPO%"=="" set X=%X% --es cs_repo "%CS_REPO%"
+if not "%M3U%"=="" set X=%X% --es m3u "%M3U%"
 if not "%NEXTDNS_ID%"=="" set X=%X% --es nextdns_id "%NEXTDNS_ID%"
 if not "%NEXTDNS_KEY%"=="" set X=%X% --es nextdns_key "%NEXTDNS_KEY%"
 "%ADB%" -s %IP% shell am start -n %P%/.HomeActivity %X% >nul

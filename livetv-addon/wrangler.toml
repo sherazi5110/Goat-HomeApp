@@ -1,3 +1,0 @@
-name = "nuvio-livetv"
-main = "worker/src/index.js"
-compatibility_date = "2026-11-01"

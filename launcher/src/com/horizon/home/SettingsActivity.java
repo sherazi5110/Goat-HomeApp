@@ -32,7 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Home settings: switch between Scenes and Nuvio Hero Wall, plus the details of each. */
+/** Home settings: the look of Home, CloudStream extensions, Live TV and projector tweaks. */
 public class SettingsActivity extends Activity {
     private SharedPreferences prefs;
     private LinearLayout list;
@@ -85,8 +85,6 @@ public class SettingsActivity extends Activity {
         section("ARTWORK");
         choice("Change title every", U.P_HERO_SECS, 12,
                 new int[] {8, 12, 20, 30, 60}, new String[] {"8 seconds", "12 seconds", "20 seconds", "30 seconds", "1 minute"});
-        toggle("Fill in from other apps", "If Nuvio shares only a few titles, add rows from YouTube, Prime Video and others", U.P_HERO_FILL, true);
-        buildNuvioStatus();
 
         section("LOOK");
         choice("Screen edge margin", "edge", 64, new int[] {48, 64, 80, 96},
@@ -144,9 +142,39 @@ public class SettingsActivity extends Activity {
             }
         });
 
+        section("CLOUDSTREAM EXTENSIONS");
+        action("Add repository or extension", () -> "A repository code or link, or an extension's .cs3 link", this::addExtension);
+        action("Repositories & extensions", () -> com.horizon.home.cs.CsBridge.extensionsSummary(),
+                () -> com.horizon.home.cs.CsActivity.openSettings(this));
+        action("Update all extensions", () -> "Install newer versions from their repositories", com.horizon.home.cs.CsBridge::updateAll);
+        final com.horizon.home.cs.Settings cs = com.horizon.home.cs.Settings.INSTANCE;
+        action("Update extensions automatically", () -> cs.getAutoUpdateExtensions() ? "On" : "Off",
+                () -> cs.setAutoUpdateExtensions(!cs.getAutoUpdateExtensions()));
+        action("Start the best source by itself", () -> cs.getAutoPlay() ? "On" : "Off \u00b7 you choose the source",
+                () -> cs.setAutoPlay(!cs.getAutoPlay()));
+        action("Prepare sources on the title page", () -> cs.getPrepareSources() ? "On" : "Off",
+                () -> cs.setPrepareSources(!cs.getPrepareSources()));
+        final int[] waits = {20, 40, 60, 90};
+        action("Look for sources for", () -> cs.getSourcesTimeoutSeconds() + " seconds", () -> {
+            int i = 0;
+            while (i < waits.length && waits[i] != cs.getSourcesTimeoutSeconds()) i++;
+            cs.setSourcesTimeoutSeconds(waits[(i + 1) % waits.length]);
+        });
+        final int[] qualities = {0, 2160, 1080, 720};
+        final String[] qualityNames = {"Best available", "4K", "1080p", "720p"};
+        action("Preferred quality", () -> {
+            for (int i = 0; i < qualities.length; i++) if (qualities[i] == cs.getPreferredQuality()) return qualityNames[i];
+            return qualityNames[0];
+        }, () -> {
+            int i = 0;
+            while (i < qualities.length && qualities[i] != cs.getPreferredQuality()) i++;
+            cs.setPreferredQuality(qualities[(i + 1) % qualities.length]);
+        });
+        action("Preferred audio languages", () -> cs.getAudioLanguage().isEmpty() ? "Any" : cs.getAudioLanguage(), this::editLanguages);
+
         section("LIVE TV");
-        action("Open TV guide", () -> "Channels and listings from your Live TV addon", () -> startActivity(new Intent(this, GuideActivity.class)));
-        action("Install Live TV in Nuvio", () -> "Adds the addon with the TV GUIDE link to the Nuvio profile in use", this::installLiveTv);
+        action("Open Live TV", () -> "Channels and the TV guide", () -> com.horizon.home.cs.CsActivity.openLive(this));
+        action("Live TV sources", () -> "M3U playlists and Xtream Codes logins", () -> com.horizon.home.cs.CsActivity.openLiveSources(this));
 
         section("GENERAL");
         choice("Ambient mode after", U.P_AMBIENT_MIN, 3,
@@ -156,22 +184,6 @@ public class SettingsActivity extends Activity {
         action("Show hidden apps again", () -> hiddenCount() + " hidden", this::unhideAll);
         action("Projector settings", () -> "Picture, keystone, 3D, sound", () -> Apps.start(this, new Intent(Settings.ACTION_SETTINGS)));
         action("About", () -> "Version " + version() + "  ·  ad-free home for your XGIMI", null);
-    }
-
-    private void installLiveTv() {
-        if (GuideActivity.src(this).isEmpty()) {
-            android.widget.Toast.makeText(this, "Set your Live TV addon link first (see the setup guide)", android.widget.Toast.LENGTH_LONG).show();
-            return;
-        }
-        String m = GuideActivity.src(this) + "/manifest.json";
-        try {
-            Intent i = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(m.replaceFirst("^https", "stremio")));
-            i.setPackage(U.NUVIO);
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
-        } catch (Exception e) {
-            android.widget.Toast.makeText(this, "Nuvio isn't installed", android.widget.Toast.LENGTH_SHORT).show();
-        }
     }
 
     // ------------------------------------------------------------------ pieces
@@ -335,7 +347,7 @@ public class SettingsActivity extends Activity {
         pair.setClipChildren(false);
         list.setClipChildren(false);
         final List<Runnable> paint = new ArrayList<>();
-        String[] modes = {U.MODE_SCENES, U.MODE_NUVIO};
+        String[] modes = {U.MODE_SCENES, U.MODE_ART};
         String[] titles = {"Scenes", "Artwork"};
         String[] subs = {"XGIMI Wall videos, starting on Mars Base", "Full-screen artwork of what you're watching"};
         for (int i = 0; i < 2; i++) {
@@ -392,7 +404,7 @@ public class SettingsActivity extends Activity {
         refreshers.add(() -> { for (Runnable r : paint) r.run(); });
         for (Runnable r : paint) r.run();
         list.addView(pair, U.llp(U.MATCH, U.WRAP, 0, 0, 0, 4));
-        pair.getChildAt(U.MODE_NUVIO.equals(U.mode(this)) ? 1 : 0).post(() -> pair.getChildAt(U.MODE_NUVIO.equals(U.mode(this)) ? 1 : 0).requestFocus());
+        pair.getChildAt(U.MODE_ART.equals(U.mode(this)) ? 1 : 0).post(() -> pair.getChildAt(U.MODE_ART.equals(U.mode(this)) ? 1 : 0).requestFocus());
     }
 
     private Bitmap preview(String m) {
@@ -450,41 +462,43 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    private void buildNuvioStatus() {
-        final LinearLayout row = rowBase("Nuvio connection", "Checking…");
-        final TextView st = (TextView) ((LinearLayout) row.getChildAt(0)).getChildAt(1);
-        focusStyle(row, null);
-        final Runnable check = () -> U.IO.execute(() -> {
-            final Nuvio.Result r = Nuvio.load(getApplicationContext(), false);
-            U.MAIN.post(() -> {
-                String msg;
-                if ("permission".equals(r.error)) {
-                    msg = "Needs permission to read TV home rows. Select to allow.";
-                } else if (r.nuvioPicks + r.nuvioContinue == 0) {
-                    msg = "No titles from Nuvio yet. In Nuvio's settings, switch on the Android TV home screen rows and Continue Watching.";
-                } else {
-                    msg = r.nuvioPicks + " titles and " + r.nuvioContinue + " in Continue Watching from Nuvio";
-                }
-                st.setText(msg);
-            });
-        });
-        refreshers.add(check);
-        row.setOnClickListener(v -> {
-            if (checkSelfPermission("com.android.providers.tv.permission.READ_EPG_DATA") != PackageManager.PERMISSION_GRANTED
-                    || checkSelfPermission("android.permission.READ_TV_LISTINGS") != PackageManager.PERMISSION_GRANTED) {
-                try {
-                    requestPermissions(new String[] {"com.android.providers.tv.permission.READ_EPG_DATA",
-                            "android.permission.READ_TV_LISTINGS", Manifest.permission.READ_EXTERNAL_STORAGE}, 3);
-                } catch (Throwable ignored) {}
-            } else {
-                Apps.launchPackage(this, U.NUVIO);
-            }
-        });
-    }
-
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] r) {
         super.onRequestPermissionsResult(c, p, r);
         for (Runnable x : refreshers) x.run();
+    }
+
+    /** A repository's code or link, or an extension's .cs3 link. */
+    private void addExtension() {
+        final EditText et = new EditText(this);
+        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        et.setHint("Code, https://\u2026/repo.json or \u2026.cs3");
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Add repository or extension")
+                .setMessage("Repositories: install their extensions in Repositories & extensions. A .cs3 link installs that one extension.")
+                .setView(et)
+                .setPositiveButton("Add", (d, w) -> {
+                    com.horizon.home.cs.CsBridge.addRepositoryOrExtension(et.getText().toString());
+                    for (Runnable r : refreshers) r.run();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void editLanguages() {
+        final com.horizon.home.cs.Settings cs = com.horizon.home.cs.Settings.INSTANCE;
+        final EditText et = new EditText(this);
+        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        et.setText(cs.getAudioLanguage());
+        et.setHint("e.g. English, Hindi");
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Sources in these languages first")
+                .setView(et)
+                .setPositiveButton("Save", (d, w) -> {
+                    cs.setAudioLanguage(et.getText().toString().trim());
+                    for (Runnable r : refreshers) r.run();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void editName() {

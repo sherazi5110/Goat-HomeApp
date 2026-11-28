@@ -42,13 +42,13 @@ final class Apps {
     private static final Set<String> HIDDEN = new HashSet<>();
     /** Default order before the launcher has learned what you use. */
     static final String[] SEED = {
-            "com.nuvio.tv", "com.google.android.youtube.tv", "com.amazon.amazonvideo.livingroom",
+            "com.google.android.youtube.tv", "com.amazon.amazonvideo.livingroom",
             "in.startv.hotstar", "com.crunchyroll.crunchyroid", "com.stremio.one", "com.fancode.tv",
             "com.google.android.youtube.tvmusic", "com.nvidia.geforcenow", "com.redphx.betterxc",
             "net.gtvbox.videoplayer", "com.google.android.videos"};
 
     static {
-        String[] watch = {"com.nuvio.tv", "com.google.android.youtube.tv", "com.amazon.amazonvideo.livingroom",
+        String[] watch = {"com.google.android.youtube.tv", "com.amazon.amazonvideo.livingroom",
                 "in.startv.hotstar", "com.crunchyroll.crunchyroid", "com.fancode.tv", "com.stremio.one",
                 "com.google.android.videos", "com.ted.android.tv", "net.gtvbox.videoplayer", "com.netflix.ninja",
                 "com.graymatrix.did", "com.sonyliv", "com.jio.jioplay.tv", "com.disney.disneyplus",
@@ -139,8 +139,6 @@ final class Apps {
         final Map<String, Integer> seed = new HashMap<>();
         for (int i = 0; i < SEED.length; i++) seed.put(SEED[i], i);
         Collections.sort(out, (a, b) -> {
-            boolean an = U.NUVIO.equals(a.pkg), bn = U.NUVIO.equals(b.pkg);
-            if (an != bn) return an ? -1 : 1;
             long la = p.getLong("last_" + a.pkg, 0), lb = p.getLong("last_" + b.pkg, 0);
             int ca = p.getInt("count_" + a.pkg, 0), cb = p.getInt("count_" + b.pkg, 0);
             if (ca != cb) return cb - ca;

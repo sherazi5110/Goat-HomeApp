@@ -1,6 +1,6 @@
 # Horizon Home Kit
 
-An ad-free home screen for Android TV / Google TV / projectors, built around **Nuvio**, with a full **Live TV guide**. It also includes my Nuvio setup, ad blocking and speed tweaks, and a runbook so **Claude sets it all up for you**.
+An ad-free home screen for Android TV / Google TV / projectors with **CloudStream extensions built in**: install a repository with its code or link, and each extension shows on Home as a tile and opens like an app, with its catalogue, its own search, title pages with a source picker, and an **ExoPlayer** player. It also has a full **Live TV** section (M3U / Xtream playlists with a TV guide), ad blocking and speed tweaks, and a runbook so **Claude sets it all up for you**.
 
 Built on an XGIMI Horizon S Max (Android TV 11, 1.7 GB RAM). It should work on any Android TV 8+ box or projector.
 
@@ -8,42 +8,31 @@ Built on an XGIMI Horizon S Max (Android TV 11, 1.7 GB RAM). It should work on a
 
 https://github.com/jyotiprakash101/horizon-home-kit/raw/main/screenshots/horizon-demo.mp4
 
-▶️ **[Watch the demo video](screenshots/horizon-demo.mp4)** (3 min: home, memory, NextDNS, Netflix/Prime pages, TV guide)
+▶️ **[Watch the demo video](screenshots/horizon-demo.mp4)** (from the earlier, Nuvio-based version)
 
 | | |
 |---|---|
 | ![Memory](screenshots/02-memory.png) Free memory + which app uses it | ![NextDNS](screenshots/03-nextdns.png) Ads & trackers blocked today |
-| ![Netflix](screenshots/04-netflix-page.png) Netflix page, powered by Nuvio | ![Prime Video](screenshots/05-prime-page.png) Prime Video page |
-| ![TV guide](screenshots/06-tv-guide.png) Live TV guide with live preview | ![Countries](screenshots/07-guide-countries.png) Pick a country |
-| ![Categories](screenshots/08-guide-categories.png) Category filter | ![Languages](screenshots/09-guide-languages.png) Language filter |
-| ![Overlay](screenshots/10-guide-overlay.png) See-through guide while watching | ![Nuvio home](screenshots/11-nuvio-home.png) Nuvio home with the kit's layout |
-| ![Nuvio Discover](screenshots/12-nuvio-discover.png) Nuvio Discover collection | ![Nuvio streaming services](screenshots/13-nuvio-streaming-services.png) Nuvio Streaming Services collection |
 
 ## What's inside
 
-**Horizon Home** (`launcher/`): a home screen app, about 160 MB in memory.
+**Horizon Home** (`launcher/`): the home screen app.
 - **No ads or promoted rows.** It opens on what you were watching, with a big artwork backdrop.
-- **Continue watching** from Nuvio, with time left and "done by 10:32 PM".
-- **Streaming services** row (Netflix, Prime Video, Apple TV, Hulu, AMC+, Crave…). Each opens a Nuvio-powered page: big title art, then the service's Top 10 and its popular and new movies and series. Picking a title opens it in Nuvio.
-- **Your apps** row (Nuvio, YouTube, Prime Video, JioHotstar…) plus All apps.
-- **📺 Live TV guide**, TiviMate-style:
-  - Big live preview at the top; filter by country, category, language and source.
-  - Full screen with channel up/down and a see-through guide.
-  - Favourites, and "Open in Nuvio".
-  - Picks the sharpest version of each stream (up to 1080p).
+- **Continue watching**: whatever you started in an extension, with time left and "done by 10:32 PM". Selecting it opens the title and resumes where you stopped, with the source that played last time.
+- **Streaming services** row: **Live TV**, then one tile per installed CloudStream extension, then **+ Extensions**. An extension opens like an app:
+  - a banner with the selected title, then the extension's catalogue rows ("See all" pages through a whole row);
+  - **Search** inside that extension only;
+  - **Edit catalogue**: show, hide and reorder its rows;
+  - the **title page** (from Stream Goat): artwork, plot, cast, seasons and episodes, Resume / Play, **Sources** (every source's full name, a search box and language/quality chips), Trailer, Mark as watched, My list.
+- **Player: ExoPlayer** (Media3, what the official CloudStream app uses), with FFmpeg audio for Dolby/DTS sound. It starts the source that played last time, else the best one once the search ends ("Play now" starts early), and moves on to the next source when one fails. ← → jump 10 s, OK pauses, ↑ ↓ show Sources, Subtitles, Audio and Next episode.
+- **📺 Live TV** (from Stream Goat): M3U playlists (with an XMLTV guide) and Xtream Codes logins. Channel grid with now/next, country and group filters, favourites, recently watched, a TV guide grid, a channel check that hides dead links, and backups from your other lists when a channel fails. CH+/CH− (or ↑ ↓) change channel. New installs start with the public iptv-org and Free-TV lists.
+- **Your apps** row (YouTube, Prime Video, JioHotstar…) plus All apps.
 - **Top bar:** free memory, with per-app memory and a "free up" button. Also ads blocked today (NextDNS), clock and weather.
-- **Settings on the TV itself** (no PC needed): ad blocking, animation speed, Google TV recommendations, power button. Each change has an undo.
+- **Settings on the TV itself** (no PC needed): Extensions (add a repository with a **code or link**, or one extension by its `.cs3` link; install, update, remove), Live TV sources, ad blocking, animation speed, Google TV recommendations, power button. Each projector change has an undo.
 - **Switch back to the Google TV home any time** from Horizon's settings on the TV (or `use-original-home.bat` from the PC), and back to Horizon again.
 - The remote's **Home button** always brings you to Horizon. The top bar has HDMI input and Wi-Fi shortcuts.
 
-**Live TV addon** (`livetv-addon/`): a Nuvio/Stremio addon you host free on Cloudflare.
-- About 15,500 channels in 180 countries; about 7,500 have a TV guide.
-- Sources: iptv-org, a validated list, Free-TV, Samsung TV Plus, Pluto TV and Roku Channel.
-- Every link is test-played every 3 hours; working and sharpest links come first.
-- Rows: On now, Starting soon, Tonight. Each channel page shows its schedule.
-- Also gives a playlist + guide link for TiviMate / OTT Navigator.
-
-**Nuvio setup** (`nuvio/`): my addon list in order (no keys), and my Home layout as a template (5 collections, 58 folders: Discover, Streaming Services with Netflix/Prime/Apple TV/Hulu…, Genres, Anime, Formats). This gives Nuvio's own home the same streaming-service tiles as the screenshots.
+**Adding extensions:** Settings → Extensions (or the **+ Extensions** tile) → type a repository's shortcode, its `repo.json` link or a `cloudstreamrepo://` link → Add → pick the extensions to install. `cloudstreamrepo://` links opened on the TV add the repository directly. Horizon ships no extensions or repositories.
 
 **Windows scripts** (`windows/`): install, update, switch back, ad blocking on/off, speed tweaks, XGIMI power button. Every script backs up the original setting first and has an undo.
 
@@ -53,40 +42,48 @@ https://github.com/jyotiprakash101/horizon-home-kit/raw/main/screenshots/horizon
 2. Open the Claude desktop app, connect that folder, and say:
    > Set up Horizon Home Kit on my TV using SETUP-WITH-CLAUDE.md
 3. Claude asks which parts you want and for the keys only you have:
-   - a free TMDB key;
-   - optionally a NextDNS profile;
-   - a free Cloudflare account for your own Live TV server.
+   - optionally a CloudStream repository (code or link) and a Live TV playlist link;
+   - optionally a NextDNS profile.
 
    It then builds and installs everything, step by step, checking the TV screen as it goes.
 
-Your keys only go into `windows/config.bat` on your PC and into your own addon links. Nothing is uploaded anywhere else.
+Your keys only go into `windows/config.bat` on your PC. Nothing is uploaded anywhere else.
 
 ## Set it up yourself
 
 1. TV: enable Developer options → **Network debugging**.
-2. `windows/get-adb.bat`, then `find-projector.bat`, then `setup-config.bat` (asks for the address and optional keys, and writes `config.bat` for you).
+2. `windows/get-adb.bat`, then `find-projector.bat`, then `setup-config.bat` (asks for the address, optionally a CloudStream repository and a Live TV playlist, and writes `config.bat` for you).
    - **Android 11+ / Google TV** (Mi Box S 2nd gen, Chromecast with Google TV, newer TVs) have *Wireless debugging* instead of *Network debugging*: run `pair-device.bat` first, it pairs with the code shown on the TV and saves the address.
-3. Live TV: follow `livetv-addon/README.md` (a 5-minute Cloudflare deploy). Add the link to Nuvio and to `config.bat`.
-4. Download `HorizonHome.apk` from **Releases → latest** into `windows/`, then run `install-horizon.bat`.
-5. Nuvio: `nuvio/addons.md` and `nuvio/README.md`.
-6. Optional: `ad-block-on.bat`, `speed-up.bat`, `xgimi-power-full-off.bat`.
+3. Download `HorizonHome.apk` from **Releases → latest** into `windows/`, then run `install-horizon.bat`.
+4. On the TV: Settings → Extensions to add repositories and install extensions; Live TV sources to add playlists.
+5. Optional: `ad-block-on.bat`, `speed-up.bat`, `xgimi-power-full-off.bat`.
 
 **Undo:** `use-original-home.bat` puts your old home screen back. `uninstall-horizon.bat` removes the app. Every tweak has an undo script. Keep the `backup` folder the scripts create.
 
 ## Building the APK
 
-GitHub Actions builds it on every change (Releases → latest). Locally: `launcher/build.sh` (JDK 17, Android SDK build-tools + platform 30; no Gradle).
+GitHub Actions builds it on every change (Releases → latest). Locally (JDK 21 and the Android SDK, platform 36):
+
+```bash
+./scripts/fetch-upstream.sh
+```
+
+```bash
+./gradlew :launcher:assembleRelease
+```
+
+The APK is `launcher/build/outputs/apk/release/launcher-release.apk`. `scripts/fetch-upstream.sh` downloads the pinned CloudStream library sources that `cs-library/` compiles, so real `.cs3` extensions link against the same classes as in the official app. The launcher's own screens are in `launcher/src` (Java); the CloudStream side (extension pages, title page, player, Live TV) is in `launcher/kotlin` (Kotlin + Compose), ported from [Stream Goat](https://github.com/sherazi5110/stream-goat).
 
 `launcher/kit.keystore` is a public signing key so everyone's builds can update each other. Only install APKs from this repo or ones you built yourself.
 
 ## Credits
 
-- Channel data: [iptv-org](https://github.com/iptv-org), [Free-TV/IPTV](https://github.com/Free-TV/IPTV), [AdeelWajid/iptv_validated_list](https://github.com/AdeelWajid/iptv_validated_list), Samsung TV Plus / Pluto TV / Roku listings via [i.mjh.nz](https://github.com/matthuisman/i.mjh.nz).
-- Guides: [epg.pw](https://epg.pw), epgshare01.
-- [Nuvio](https://nuvio.tv), [Nuvio Personalized](https://personalized.virtualpavi.com).
+- [CloudStream](https://github.com/recloudstream/cloudstream) (the extension library) and [Stream Goat](https://github.com/sherazi5110/stream-goat) (extension loading, title page, sources, Live TV).
+- Default Live TV lists: [iptv-org](https://github.com/iptv-org), [Free-TV/IPTV](https://github.com/Free-TV/IPTV).
+- Player: [Media3 ExoPlayer](https://github.com/androidx/media), [NextLib](https://github.com/anilbeesetti/nextlib) FFmpeg audio.
 - Font: Manrope (SIL Open Font License).
 
-Not affiliated with XGIMI, Google, Nuvio or any streaming service. The kit hosts no video; it only links to publicly available streams.
+Not affiliated with XGIMI, Google, CloudStream or any streaming service. Horizon ships no extensions, repositories or video; what you install and watch is up to you.
 
 ## Troubleshooting
 

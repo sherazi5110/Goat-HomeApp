@@ -49,9 +49,9 @@ final class U {
     static final String P_SOUND = "scene_sound";
 
     static final String MODE_SCENES = "scenes";
-    static final String MODE_NUVIO = "nuvio";
+    /** Artwork wall (the stored value is still "nuvio", from older versions). */
+    static final String MODE_ART = "nuvio";
 
-    static final String NUVIO = "com.nuvio.tv";
 
     private U() {}
 
@@ -70,7 +70,7 @@ final class U {
         return c.getSharedPreferences("home", Context.MODE_PRIVATE);
     }
 
-    static String mode(Context c) { return MODE_NUVIO; }
+    static String mode(Context c) { return MODE_ART; }
 
     static TextView text(Context c, String s, float size, int color, Typeface tf) {
         TextView t = new TextView(c);

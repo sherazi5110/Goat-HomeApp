@@ -16,17 +16,16 @@ set /p IP=Address:
 if "!IP!"=="" ( echo No address entered. & pause & exit /b 1 )
 echo !IP! | find ":" >nul || set "IP=!IP!:5555"
 set /p NAME=Your first name for the greeting (optional, Enter to skip): 
-set /p TMDB_KEY=TMDB API key (optional, Enter to skip): 
-set /p LIVETV=Your Live TV addon link (optional, Enter to skip): 
+set /p CS_REPO=A CloudStream repository code or link (optional, Enter to skip): 
+set /p M3U=A Live TV playlist link, M3U (optional, Enter to skip): 
 set /p NEXTDNS_ID=NextDNS profile ID (optional, Enter to skip): 
 set /p NEXTDNS_KEY=NextDNS API key (optional, Enter to skip): 
-if defined LIVETV set "LIVETV=!LIVETV:/manifest.json=!"
 (
   echo @echo off
   echo set "IP=!IP!"
   echo set "NAME=!NAME!"
-  echo set "TMDB_KEY=!TMDB_KEY!"
-  echo set "LIVETV=!LIVETV!"
+  echo set "CS_REPO=!CS_REPO!"
+  echo set "M3U=!M3U!"
   echo set "NEXTDNS_ID=!NEXTDNS_ID!"
   echo set "NEXTDNS_KEY=!NEXTDNS_KEY!"
 ) > config.bat

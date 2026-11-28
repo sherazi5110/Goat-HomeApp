@@ -5,3 +5,10 @@ windows/platform-tools/
 windows/found-projector.txt
 *.apk
 launcher/build/
+# Gradle build
+.gradle/
+build/
+cs-library/build/
+local.properties
+# Pinned CloudStream sources (scripts/fetch-upstream.sh downloads them)
+upstream/

@@ -1,7 +1,7 @@
 name: Build Horizon Home APK
 on:
   push:
-    paths: ["launcher/**", ".github/workflows/build-apk.yml"]
+    paths: ["launcher/**", "cs-library/**", "scripts/**", "*.gradle.kts", "gradle/**", ".github/workflows/build-apk.yml"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -11,17 +11,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: "17" }
-      - name: Android SDK pieces
-        run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0" "platforms;android-30" >/dev/null
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Fetch the pinned CloudStream sources (the extension library is built from them)
+        run: ./scripts/fetch-upstream.sh
       - name: Build
-        run: BUILD_TOOLS=34.0.0 VERSION_CODE=$((100 + ${{ github.run_number }})) launcher/build.sh
+        run: |
+          VERSION_CODE=$((100 + ${{ github.run_number }})) ./gradlew --no-daemon :launcher:assembleRelease
+          cp launcher/build/outputs/apk/release/launcher-release.apk HorizonHome.apk
       - uses: actions/upload-artifact@v4
-        with: { name: HorizonHome, path: launcher/build/HorizonHome.apk }
+        with: { name: HorizonHome, path: HorizonHome.apk }
       - name: Publish as the "latest" release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release delete latest -y --cleanup-tag 2>/dev/null || true
-          gh release create latest launcher/build/HorizonHome.apk -t "Horizon Home (latest build)" \
+          gh release create latest HorizonHome.apk -t "Horizon Home (latest build)" \
             -n "Built automatically from commit ${GITHUB_SHA::7}. Install with windows/install-horizon.bat."

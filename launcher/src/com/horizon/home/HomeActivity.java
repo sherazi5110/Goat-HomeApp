@@ -49,7 +49,8 @@ import java.util.Locale;
 
 /**
  * Horizon Home, Veil-style: artwork (or a living XGIMI scene) fills the wall, a calm hero tells you
- * what's next, and three pill rows hold Continue watching, Nuvio's streaming services and your apps.
+ * what's next, and three pill rows hold Continue watching, your streaming services (CloudStream extensions,
+ * opened like apps, and Live TV) and your apps.
  */
 public class HomeActivity extends Activity implements SharedPreferences.OnSharedPreferenceChangeListener {
     private static float EDGE = 64;
@@ -92,9 +93,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     // data
     private List<Apps.App> apps = new ArrayList<>();
-    private Nuvio.Result nuvio;
-    private long nuvioAt;
-    private final List<Nuvio.Item> cwItems = new ArrayList<>();
+    private final List<com.horizon.home.cs.WatchEntry> cwItems = new ArrayList<>();
+    private Runnable csOff;
 
     // state
     private boolean ambient, started, coldStart = true, swallowUp, receiversOn;
@@ -146,6 +146,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         started = true;
         lastInput = System.currentTimeMillis();
         registerReceivers();
+        if (csOff == null) csOff = com.horizon.home.cs.CsBridge.listen(this::refreshCs);
         updateClock();
         updateNetwork();
         updatePrivacy();
@@ -161,7 +162,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     @Override protected void onResume() {
         super.onResume();
         lastInput = System.currentTimeMillis();
-        if (System.currentTimeMillis() - nuvioAt > 45000) loadNuvio();
+        refreshCs();
     }
 
     @Override protected void onStop() {
@@ -174,6 +175,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         U.MAIN.removeCallbacks(memTick);
         U.MAIN.removeCallbacks(resumeWall);
         unregisterReceivers();
+        if (csOff != null) { csOff.run(); csOff = null; }
         if (ambient) exitAmbient(false);
     }
 
@@ -236,9 +238,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             if (player != null) { player.stop(); configurePlayer(); if (started) player.start(false); }
         } else if (U.P_NAME.equals(key) || U.P_GREET.equals(key)) {
             if (heroKey == null) showGreeting();
-        } else if (U.P_HERO_FILL.equals(key) || "tmdb_key".equals(key)) {
-            loadNuvio();
-            fillRows();
         } else if (key.startsWith("cat_") || key.startsWith("hide_") || key.startsWith("pin_")) {
             loadApps();
         }
@@ -247,18 +246,18 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private void applyIntentExtras(Intent i) {
         if (i == null) return;
         String m = i.getStringExtra("mode");
-        if (U.MODE_NUVIO.equals(m) || U.MODE_SCENES.equals(m)) U.prefs(this).edit().putString(U.P_MODE, m).apply();
+        if (U.MODE_ART.equals(m) || U.MODE_SCENES.equals(m)) U.prefs(this).edit().putString(U.P_MODE, m).apply();
         String nid = i.getStringExtra("nextdns_id"), nkey = i.getStringExtra("nextdns_key");
         if (nid != null) U.prefs(this).edit().putString("nextdns_id", nid.trim()).apply();
         if (nkey != null) U.prefs(this).edit().putString("nextdns_key", nkey.trim()).apply();
-        String os = i.getStringExtra("open_service");
-        if (os != null) startActivity(new Intent(this, ServiceActivity.class).putExtra("service", os));
         String tk = i.getStringExtra("tmdb");
         if (tk != null) U.prefs(this).edit().putString("tmdb_key", tk.trim()).apply();
+        String repo = i.getStringExtra("cs_repo");   // a CloudStream repository code or link
+        if (repo != null && !repo.trim().isEmpty()) com.horizon.home.cs.CsBridge.addRepository(repo.trim());
+        String m3u = i.getStringExtra("m3u");         // a Live TV playlist
+        if (m3u != null && !m3u.trim().isEmpty()) com.horizon.home.cs.CsBridge.addPlaylist(m3u.trim());
         String nm = i.getStringExtra("name");
         if (nm != null) U.prefs(this).edit().putString(U.P_NAME, nm.trim()).apply();
-        String lt = i.getStringExtra("livetv");   // your Live TV addon link (without /manifest.json)
-        if (lt != null) U.prefs(this).edit().putString(GuideActivity.P_SRC, lt.trim().replaceAll("/manifest\\.json$", "")).apply();
     }
 
     private void askPermissions() {
@@ -273,12 +272,11 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
         if (player != null) { player.stop(); configurePlayer(); if (started) player.start(true); }
-        loadNuvio();
     }
 
     // ================================================================== build
 
-    private boolean artMode() { return U.MODE_NUVIO.equals(mode); }
+    private boolean artMode() { return U.MODE_ART.equals(mode); }
 
     private void build() {
         mode = U.mode(this);
@@ -362,7 +360,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         Icon chev = new Icon(this, Icon.CHEVRON_DOWN);
         menu.addView(chev, new LinearLayout.LayoutParams(V.dp(11), V.dp(11)));
         V.tint(menu, V.TEXT);
-        menu.setContentDescription("Customise Home");
+        menu.setContentDescription("Horizon settings");
         menu.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
         LinearLayout left = U.row(this);
         left.addView(menu, new LinearLayout.LayoutParams(U.WRAP, V.dp(34)));
@@ -424,7 +422,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         View wifi = V.iconButton(this, wifiIcon, "Wi-Fi");
         wifi.setOnClickListener(v -> openSetting(Settings.ACTION_WIFI_SETTINGS));
         right.addView(wifi, lp(V.dp(30), V.dp(30), 9, 0, 0, 0));
-        right.addView(roundButton(Icon.GEAR, "Projector settings", v -> openProjectorSettings()), lp(V.dp(30), V.dp(30), 9, 0, 0, 0));
+        right.addView(roundButton(Icon.GEAR, "Android TV settings", v -> openProjectorSettings()), lp(V.dp(30), V.dp(30), 9, 0, 0, 0));
         bar.addView(right, U.flp(U.WRAP, U.WRAP, Gravity.END | Gravity.CENTER_VERTICAL));
     }
 
@@ -892,7 +890,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     private void buildServices(LinearLayout col) {
         LinearLayout block = U.col(this);
-        header(block, "Streaming services").setText("on Nuvio");
+        header(block, "Streaming services");
         svcRow = row(block, 12);
         col.addView(block, new LinearLayout.LayoutParams(U.MATCH, U.WRAP));
     }
@@ -938,27 +936,28 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         });
     }
 
-    // --- continue watching (from Nuvio's own Continue Watching list)
+    // --- continue watching (titles you started in an extension, most recent first)
 
     private void fillContinue() {
         cwRow.removeAllViews();
         cwItems.clear();
-        if (nuvio != null) for (Nuvio.Item it : nuvio.continueWatching) { if (cwItems.size() < 12) cwItems.add(it); }
+        cwItems.addAll(com.horizon.home.cs.CsBridge.continueWatching());
         cwBlock.setVisibility(cwItems.isEmpty() ? View.GONE : View.VISIBLE);
-        int queued = 0;
+        long queued = 0;
         for (int i = 0; i < cwItems.size(); i++) {
-            final Nuvio.Item it = cwItems.get(i);
+            final com.horizon.home.cs.WatchEntry it = cwItems.get(i);
             final int idx = i;
-            long left = it.durationMs > 0 ? Math.max(0, it.durationMs - it.positionMs) : 0;
-            queued += left / 60000;
+            queued += leftMs(it) / 60000;
             LinearLayout p = V.pill(this, 54, 6, 17);
             FrameLayout thumb = new FrameLayout(this);
             thumb.setBackground(V.shape(0x1AFFFFFF, 21, 0));
             V.round(thumb, -1);
             ImageView iv = V.image(this, ImageView.ScaleType.CENTER_CROP);
             thumb.addView(iv, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-            Img.load(this, Img.sized(it.cardArt(), "w500"), V.dp(80), b -> { if (b != null) iv.setImageBitmap(b); });
-            if (it.progress() > 0) {
+            String art = !TextUtils.isEmpty(it.getBackdropUrl()) ? it.getBackdropUrl() : it.getPosterUrl();
+            if (!TextUtils.isEmpty(art)) Img.load(this, art, V.dp(80), b -> { if (b != null) iv.setImageBitmap(b); });
+            float prog = (float) it.getProgress();
+            if (prog > 0) {
                 View shadeV = Ui.gradient(this, GradientDrawable.Orientation.TOP_BOTTOM, 0x00000000, 0x8C000000);
                 thumb.addView(shadeV, U.flp(U.MATCH, V.dp(14), Gravity.BOTTOM));
                 FrameLayout bar = new FrameLayout(this);
@@ -966,7 +965,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 View fill = new View(this);
                 fill.setBackground(V.shape(V.accent(), 2, 0));
                 fill.setPivotX(0);
-                fill.setScaleX(it.progress());
+                fill.setScaleX(prog);
                 bar.addView(fill, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
                 FrameLayout.LayoutParams blp = U.flp(U.MATCH, V.dp(2), Gravity.BOTTOM);
                 blp.setMargins(V.dp(13), 0, V.dp(13), V.dp(5));
@@ -974,10 +973,10 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             }
             p.addView(thumb, new LinearLayout.LayoutParams(V.dp(74), V.dp(42)));
             LinearLayout tx = U.col(this);
-            TextView t = V.text(this, it.title, 12, 700, V.TEXT);
+            TextView t = V.text(this, it.getName(), 12, 700, V.TEXT);
             V.ellipsize(t);
-            String sub = !TextUtils.isEmpty(it.episode) ? it.episode : remainingLine(it);
-            TextView s = V.dim(V.text(this, sub == null ? "Movie" : sub, 9.5f, 500, V.TEXT), 0.72f);
+            String sub = !TextUtils.isEmpty(it.getEpisodeLabel()) ? it.getEpisodeLabel() : duration(leftMs(it)) + " left";
+            TextView s = V.dim(V.text(this, sub, 9.5f, 500, V.TEXT), 0.72f);
             V.ellipsize(s);
             // Fixed width from the longer line (wrap_content cut titles short on this TV).
             int tw = (int) Math.ceil(Math.max(t.getPaint().measureText(t.getText().toString()),
@@ -991,93 +990,118 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 V.stylePill(p, has, r, null);
                 if (has) {
                     cwCount.setText(cwItems.size() > 1 ? (idx + 1) + " of " + cwItems.size() : "");
-                    showItem(it, "Continue");
+                    showItem(it);
                 }
             });
-            p.setOnClickListener(v -> Nuvio.open(this, it));
+            p.setOnClickListener(v -> com.horizon.home.cs.CsActivity.resume(this, it.getApiName(), it.getUrl(), it.getName(), it.getPosterUrl()));
             addToRow(cwRow, p);
         }
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-        cwTonight.setText((hour >= 17 || hour < 3) && queued >= 10 ? "·  Tonight · about " + Nuvio.duration(queued * 60000L) + " to catch up" : "");
+        cwTonight.setText((hour >= 17 || hour < 3) && queued >= 10 ? "·  Tonight · about " + duration(queued * 60000L) + " to catch up" : "");
     }
 
-    private String remainingLine(Nuvio.Item it) {
-        if (it.durationMs <= 0) return it.meta();
-        long left = Math.max(0, it.durationMs - it.positionMs);
-        return Nuvio.duration(left) + " left";
+    private static long leftMs(com.horizon.home.cs.WatchEntry e) {
+        return Math.max(0, (long) ((e.getDuration() - e.getPosition()) * 1000));
     }
 
-    private void showItem(Nuvio.Item it, String label) {
-        String line = !TextUtils.isEmpty(it.episode) ? it.episode : it.meta();
-        String remaining = null;
-        if (it.durationMs > 0) {
-            long left = Math.max(0, it.durationMs - it.positionMs);
-            Calendar c = Calendar.getInstance();
-            c.add(Calendar.MILLISECOND, (int) left);
-            remaining = Nuvio.duration(left) + " left · done by " + DateFormat.getTimeFormat(this).format(c.getTime());
-        }
-        String logo = it.logo;
-        setHero(it.key(), label, it.title, logo, line, it.progress(), remaining, Img.sized(it.art(), "w1280"));
-        if (TextUtils.isEmpty(logo) && it.tmdbId > 0) {
-            final Object k = heroKey;
-            U.IO.execute(() -> {
-                String l = Streaming.tmdbLogo(getApplicationContext(), it);
-                if (l != null) U.MAIN.post(() -> {
-                    it.logo = l;
-                    if (k.equals(heroKey)) Img.load(this, l, V.dp(420), bm -> {
-                        if (bm != null && k.equals(heroKey)) { heroLogo.setImageBitmap(bm); heroLogo.setVisibility(View.VISIBLE); heroTitle.setVisibility(View.GONE); }
-                    });
-                });
-            });
-        }
+    static String duration(long ms) {
+        long m = ms / 60000;
+        if (m < 60) return m + "m";
+        return (m / 60) + "h " + (m % 60) + "m";
     }
 
-    // --- streaming services (Nuvio Personalized folders)
+    private void showItem(com.horizon.home.cs.WatchEntry it) {
+        long left = leftMs(it);
+        Calendar c = Calendar.getInstance();
+        c.add(Calendar.MILLISECOND, (int) left);
+        String remaining = duration(left) + " left · done by " + DateFormat.getTimeFormat(this).format(c.getTime());
+        String line = (TextUtils.isEmpty(it.getEpisodeLabel()) ? "" : it.getEpisodeLabel() + "  ·  ") + "on " + it.getApiName();
+        String art = !TextUtils.isEmpty(it.getBackdropUrl()) ? it.getBackdropUrl() : it.getPosterUrl();
+        setHero("cw:" + it.getApiName() + "|" + it.getUrl(), "Continue", it.getName(), null, line, (float) it.getProgress(), remaining, art);
+    }
+
+    // --- streaming services: your CloudStream extensions, each opened like an app, and Live TV
 
     private void fillServices() {
         svcRow.removeAllViews();
         int th = V.dp(63), tw = V.dp(112);
         addLiveTile(tw, th);
-        for (final Streaming.Service sv : Streaming.ALL) {
+        for (final com.horizon.home.cs.CsBridge.Tile sv : com.horizon.home.cs.CsBridge.tiles()) {
             final FrameLayout t = new FrameLayout(this);
             t.setFocusable(true);
             t.setFocusableInTouchMode(true);
             t.setLayoutParams(new LinearLayout.LayoutParams(tw, th));
             V.round(t, 12);
+            int hue = 0xFF000000 | (sv.apiName.hashCode() & 0xFFFFFF);
             t.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    new int[] {U.mix(sv.color, 0xFF000000, 0.55f), 0xFF08090C}));
-            final TextView name = V.text(this, sv.name, 12, 800, V.TEXT);
+                    new int[] {U.mix(hue, 0xFF000000, 0.55f), 0xFF08090C}));
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setGravity(Gravity.CENTER);
+            col.setPadding(V.dp(6), V.dp(4), V.dp(6), V.dp(4));
+            final ImageView icon = V.image(this, ImageView.ScaleType.FIT_CENTER);
+            icon.setVisibility(View.GONE);
+            col.addView(icon, new LinearLayout.LayoutParams(V.dp(26), V.dp(26)));
+            final TextView name = V.text(this, sv.apiName, 11.5f, 800, V.TEXT);
             name.setGravity(Gravity.CENTER);
             name.setMaxLines(2);
-            t.addView(name, U.flp(U.MATCH, U.WRAP, Gravity.CENTER, 4, 0, 4, 0));
-            final ImageView cover = V.image(this, ImageView.ScaleType.CENTER_CROP);
-            t.addView(cover, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-            Img.load(this, sv.cover, tw, b -> { if (b != null) { cover.setImageBitmap(b); name.setVisibility(View.GONE); } });
-            final ImageView gif = V.image(this, ImageView.ScaleType.CENTER_CROP);
-            gif.setAlpha(0f);
-            t.addView(gif, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            col.addView(name, lp(U.MATCH, U.WRAP, 0, 3, 0, 0));
+            t.addView(col, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+            if (!TextUtils.isEmpty(sv.iconUrl)) Img.load(this, sv.iconUrl, V.dp(26), b -> {
+                if (b != null) { icon.setImageBitmap(b); icon.setVisibility(View.VISIBLE); }
+            });
             final View ring = new View(this);
             GradientDrawable rg = V.shape(0, 11, 0);
             rg.setStroke(V.dp(2), V.TEXT);
             ring.setBackground(new android.graphics.drawable.InsetDrawable(rg, V.dp(1)));
             ring.setAlpha(0f);
             t.addView(ring, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-            t.setContentDescription(sv.name);
+            t.setContentDescription(sv.apiName);
             t.setOnFocusChangeListener((v, has) -> {
                 t.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
                         .setDuration(170).setInterpolator(new DecelerateInterpolator()).start();
                 ring.animate().alpha(has ? 1f : 0f).setDuration(150).start();
                 if (has) {
-                    playGif(t, gif, Streaming.gif(sv.key), tw, th);
-                    setHero("svc:" + sv.key, "Streaming on Nuvio", sv.name, sv.logo,
-                            "Top 10 movies · Popular series · New releases", 0, null, sv.hero);
-                } else if (gifHost == t) {
-                    stopGif();
+                    String line = TextUtils.isEmpty(sv.types) ? "Catalogue · search · sources" : sv.types;
+                    if (sv.language != null) line += "  ·  " + sv.language.toUpperCase(Locale.ROOT);
+                    setHero("svc:" + sv.apiName, "Extension", sv.apiName, null, line, 0, null, null);
                 }
             });
-            t.setOnClickListener(v -> openService(sv.key));
+            t.setOnClickListener(v -> com.horizon.home.cs.CsActivity.openExtension(this, sv.apiName));
             addToRow(svcRow, t);
         }
+        addExtensionsTile(tw, th);
+    }
+
+    /** The last tile: add repositories and extensions (Settings → Extensions). */
+    private void addExtensionsTile(int tw, int th) {
+        final FrameLayout t = new FrameLayout(this);
+        t.setFocusable(true);
+        t.setFocusableInTouchMode(true);
+        t.setLayoutParams(new LinearLayout.LayoutParams(tw, th));
+        V.round(t, 12);
+        t.setBackground(V.shape(0x1AFFFFFF, 12, 0));
+        boolean loading = com.horizon.home.cs.CsBridge.loading();
+        TextView name = V.text(this, loading ? "Loading\nextensions…" : "+  Extensions", 11.5f, 700, U.alpha(V.TEXT, 0.85f));
+        name.setGravity(Gravity.CENTER);
+        t.addView(name, U.flp(U.MATCH, U.WRAP, Gravity.CENTER, 4, 0, 4, 0));
+        final View ring = new View(this);
+        GradientDrawable rg = V.shape(0, 11, 0);
+        rg.setStroke(V.dp(2), V.TEXT);
+        ring.setBackground(new android.graphics.drawable.InsetDrawable(rg, V.dp(1)));
+        ring.setAlpha(0f);
+        t.addView(ring, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        t.setContentDescription("Add extensions");
+        t.setOnFocusChangeListener((v, has) -> {
+            t.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
+                    .setDuration(170).setInterpolator(new DecelerateInterpolator()).start();
+            ring.animate().alpha(has ? 1f : 0f).setDuration(150).start();
+            if (has) setHero("svc:add", "Extensions", "Add extensions", null,
+                    "Install CloudStream repositories with a code or link: " + com.horizon.home.cs.CsBridge.extensionsSummary(), 0, null, null);
+        });
+        t.setOnClickListener(v -> com.horizon.home.cs.CsActivity.openSettings(this));
+        addToRow(svcRow, t);
     }
 
     private void addLiveTile(int tw, int th) {
@@ -1094,7 +1118,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         TextView dot = V.caps(this, "● Live", 8.5f, 0xFFFF6B6B);
         dot.setSingleLine(true);
         col.addView(dot, new LinearLayout.LayoutParams(-2, -2));
-        TextView name = V.text(this, "TV Guide", 13, 800, V.TEXT);
+        TextView name = V.text(this, "Live TV", 13, 800, V.TEXT);
         name.setSingleLine(true);
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-2, -2);
         np.topMargin = V.dp(2);
@@ -1106,18 +1130,18 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         ring.setBackground(new android.graphics.drawable.InsetDrawable(rg, V.dp(1)));
         ring.setAlpha(0f);
         t.addView(ring, new FrameLayout.LayoutParams(-1, -1));
-        t.setContentDescription("Live TV guide");
+        t.setContentDescription("Live TV");
         t.setOnFocusChangeListener((v, has) -> {
             t.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
                     .setDuration(170).setInterpolator(new DecelerateInterpolator()).start();
             ring.animate().alpha(has ? 1f : 0f).setDuration(150).start();
             if (has) {
                 stopGif();
-                setHero("svc:live", "Live TV", "TV Guide", null,
-                        "Channels with a full TV guide · watch here or in Nuvio", 0, null, null);
+                setHero("svc:live", "Live TV", "Live TV", null,
+                        "Your playlists' channels, favourites and the TV guide", 0, null, null);
             }
         });
-        t.setOnClickListener(v -> startActivity(new Intent(this, GuideActivity.class)));
+        t.setOnClickListener(v -> com.horizon.home.cs.CsActivity.openLive(this));
         addToRow(svcRow, t);
     }
 
@@ -1140,12 +1164,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             if (g instanceof ImageView) { g.animate().alpha(0f).setDuration(150).start(); final ImageView gi = (ImageView) g; g.postDelayed(() -> { if (gifHost == null || gifHost != gi.getParent()) gi.setImageDrawable(null); }, 200); }
         }
         gifHost = null;
-    }
-
-    private void openService(String key) {
-        Streaming.Service s = Streaming.find(key);
-        if (!Streaming.canBrowse(this, s)) { Apps.launchPackage(this, U.NUVIO); return; }
-        startActivity(new Intent(this, ServiceActivity.class).putExtra("service", key));
     }
 
     // --- apps (pinned) + All apps
@@ -1177,7 +1195,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         addToRow(appsRow, all);
     }
 
-    /** Pinned apps: your own pins first, otherwise your most-used apps (Nuvio always first). */
+    /** Pinned apps: your own pins first, otherwise your most-used apps. */
     private List<Apps.App> pinned() {
         List<Apps.App> out = new ArrayList<>();
         for (Apps.App a : apps) if (prefs.getBoolean("pin_" + a.pkg, false)) out.add(a);
@@ -1212,21 +1230,19 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         });
     }
 
-    private void loadNuvio() {
-        nuvioAt = System.currentTimeMillis();
-        final boolean fill = prefs.getBoolean(U.P_HERO_FILL, true);
-        U.IO.execute(() -> {
-            final Nuvio.Result r = Nuvio.load(getApplicationContext(), fill);
-            U.MAIN.post(() -> {
-                nuvio = r;
-                View f = getCurrentFocus();
-                boolean onCw = f != null && f.getParent() == cwRow;
-                fillContinue();
-                defaultFocusId = cwRow.getChildCount() > 0 ? cwRow.getChildAt(0).getId()
-                        : svcRow.getChildCount() > 0 ? svcRow.getChildAt(0).getId() : defaultFocusId;
-                if (onCw || getCurrentFocus() == null) focusDefault();
-            });
-        });
+    /** Extensions or Continue watching changed (or Home came back): redraw those two rows, keeping the selection. */
+    private void refreshCs() {
+        if (cwRow == null) return;
+        View f = getCurrentFocus();
+        boolean onCw = f != null && f.getParent() == cwRow;
+        boolean onSvc = f != null && f.getParent() == svcRow;
+        int svcIndex = onSvc ? svcRow.indexOfChild(f) : -1;
+        fillContinue();
+        fillServices();
+        defaultFocusId = cwRow.getChildCount() > 0 ? cwRow.getChildAt(0).getId()
+                : svcRow.getChildCount() > 0 ? svcRow.getChildAt(0).getId() : defaultFocusId;
+        if (onSvc && svcRow.getChildCount() > 0) svcRow.getChildAt(Math.min(svcIndex, svcRow.getChildCount() - 1)).requestFocus();
+        else if (onCw || getCurrentFocus() == null) focusDefault();
     }
 
     private void loadWeather() {
@@ -1271,7 +1287,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             coldStart = false;
         }
         if (wall != null) wall.resume();
-        loadNuvio();
     }
 
     // ================================================================== ambient

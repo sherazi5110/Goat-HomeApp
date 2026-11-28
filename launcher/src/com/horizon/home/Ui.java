@@ -92,44 +92,6 @@ final class Ui {
         return card;
     }
 
-    /** Card for a film or show (artwork with title, optional progress). */
-    static FrameLayout mediaCard(Context c, Nuvio.Item it, int w, int h, boolean showTitle) {
-        final FrameLayout card = new FrameLayout(c);
-        card.setLayoutParams(new LinearLayout.LayoutParams(w, h));
-        rounded(card, 12);
-        card.setBackgroundColor(0xFF1A1C22);
-        card.setElevation(U.f(2));
-        final ImageView iv = new ImageView(c);
-        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        card.addView(iv, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-        String art = Img.sized(it.cardArt(), "w500");
-        Img.load(c, art, Math.max(w, 320), b -> { if (b != null) { iv.setImageBitmap(b); iv.setAlpha(0f); iv.animate().alpha(1f).setDuration(250).start(); } });
-        if (showTitle) {
-            View shade = new View(c);
-            shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[] {0x00000000, 0x00000000, 0xCC000000}));
-            card.addView(shade, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-            TextView t = U.text(c, it.title, 11.5f, 0xFFFFFFFF, U.MED);
-            t.setSingleLine(true);
-            t.setEllipsize(TextUtils.TruncateAt.END);
-            card.addView(t, U.flp(U.MATCH, U.WRAP, Gravity.BOTTOM, 10, 0, 10, it.progress() > 0 ? 14 : 9));
-        }
-        if (it.progress() > 0) {
-            View track = new View(c);
-            track.setBackground(U.round(0x55FFFFFF, 2));
-            card.addView(track, U.flp(U.MATCH, U.s(3), Gravity.BOTTOM, 10, 0, 10, 7));
-            View bar = new View(c);
-            bar.setBackground(U.round(accent, 2));
-            int bw = Math.round((w - U.s(20)) * it.progress());
-            card.addView(bar, U.flp(Math.max(U.s(4), bw), U.s(3), Gravity.BOTTOM | Gravity.START, 10, 0, 0, 7));
-        }
-        View ring = ring(c, 12);
-        card.addView(ring, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-        card.setTag(ring);
-        card.setContentDescription(it.title);
-        return card;
-    }
-
     /** Tab / chip that turns solid white when focused. */
     static TextView pill(Context c, String label, float size) {
         final TextView t = U.text(c, label, size, 0xCCFFFFFF, U.MED);
@@ -172,7 +134,7 @@ final class Ui {
         return b;
     }
 
-    /** Big rounded button ("Play in Nuvio"). */
+    /** Big rounded button. */
     static LinearLayout button(Context c, Icon icon, String label, boolean primary) {
         final LinearLayout b = U.row(c);
         b.setPadding(U.s(primary ? 20 : 18), 0, U.s(22), 0);
