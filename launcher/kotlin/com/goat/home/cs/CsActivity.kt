@@ -37,10 +37,12 @@ import com.goat.home.cs.ui.SearchScreen
 class CsActivity : com.lagradost.cloudstream3.MainActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Palette.load(this)
         CommonActivity.activity = this
         Nav.finish = { finish() }
         PluginManager.loadDeferred()
-        start(intent, fresh = true)
+        // Recreated (a new theme): keep the pages that were open.
+        if (savedInstanceState == null || Nav.stack.isEmpty()) start(intent, fresh = true)
         setContent {
             GoatTheme {
                 BackHandler { Nav.back() }
@@ -56,6 +58,8 @@ class CsActivity : com.lagradost.cloudstream3.MainActivity() {
 
     override fun onResume() {
         super.onResume()
+        // The theme changed in the launcher's settings: redraw in the new colours.
+        if (Palette.load(this)) recreate()
         CommonActivity.activity = this
         Nav.finish = { finish() }
     }

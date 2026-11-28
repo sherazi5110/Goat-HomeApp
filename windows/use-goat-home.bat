@@ -14,6 +14,9 @@ if not exist "%B%" mkdir "%B%"
 "%ADB%" -s %IP% shell cmd package set-home-activity com.goat.home/.HomeActivity
 "%ADB%" -s %IP% shell settings put secure enabled_accessibility_services com.goat.home/com.goat.home.HomeButtonService
 "%ADB%" -s %IP% shell settings put secure accessibility_enabled 1
+rem -- the stock home screen off (it stays installed; use-original-home.bat turns it back on) --
+"%ADB%" -s %IP% shell pm disable-user --user 0 com.google.android.tvlauncher >nul 2>&1
+"%ADB%" -s %IP% shell pm disable-user --user 0 com.google.android.apps.tv.launcherx >nul 2>&1
 "%ADB%" -s %IP% shell input keyevent KEYCODE_HOME
 echo Goat Home App is the home screen again.
 pause

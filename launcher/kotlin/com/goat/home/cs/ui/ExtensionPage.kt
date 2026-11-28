@@ -102,13 +102,6 @@ fun ExtensionScreen(screen: Screen.Extension) {
     val (api, loading) = rememberProvider(screen.apiName)
     if (api == null) { Missing(screen.apiName, loading); return }
 
-    // The intro video set on its Home tile (hold OK → Set intro video), once each time the extension opens.
-    val context = LocalContext.current
-    var intro by rememberSaveable(screen) {
-        mutableStateOf(context.getSharedPreferences("home", 0).getString("intro_" + screen.apiName, null)?.takeIf { it.isNotBlank() })
-    }
-    intro?.let { url -> IntroVideo(url) { intro = null }; return }
-
     var profileVersion by remember { mutableIntStateOf(0) }
     DisposableEffect(Unit) { val off = Profiles.onChange { profileVersion++ }; onDispose { off() } }
     val profile = remember(profileVersion, api) { Profiles.activeFor(api.name) }
@@ -139,13 +132,15 @@ fun ExtensionScreen(screen: Screen.Extension) {
     val heroFocus = remember { FocusRequester() }
     LaunchedEffect(picks.isNotEmpty()) { if (picks.isNotEmpty()) runCatching { delay(80); heroFocus.requestFocus() } }
 
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    // The top row stays put while the page scrolls under it (solid once the banner has gone up).
+    val scrolled by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 200 } }
+    LaunchedEffect(tab) { list.scrollToItem(0) }
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 40.dp)) {
             item(key = "top") {
-                if (tab == Tab.HOME && picks.isNotEmpty()) Box(Modifier.fillMaxWidth()) {
-                    Banner(api, picks, heroFocus)
-                    NavRow(api, tab, profile, onTab = { tab = it })
-                } else NavRow(api, tab, profile, onTab = { tab = it })
+                if (tab == Tab.HOME && picks.isNotEmpty()) Banner(api, picks, heroFocus)
+                else Spacer(Modifier.height(84.dp))
             }
             if (tab == Tab.HOME) {
                 if (resume.isNotEmpty()) item(key = "resume") {
@@ -183,6 +178,10 @@ fun ExtensionScreen(screen: Screen.Extension) {
                     }
                 }
             }
+        }
+        Box(Modifier.fillMaxWidth().background(if (scrolled) Palette.background.copy(alpha = 0.94f) else Color.Transparent)
+            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = if (scrolled) 0f else 0.55f), Color.Transparent)))) {
+            NavRow(api, tab, profile, onTab = { tab = it })
         }
     }
 }
@@ -473,33 +472,5 @@ private fun BookmarkCard(b: Bookmark) {
             NetImage(b.posterUrl, Modifier.fillMaxSize())
         }
         Text(b.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-    }
-}
-
-/** Plays [url] full screen once; any key, a tap, the end or an error closes it. */
-@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-@Composable
-private fun IntroVideo(url: String, onDone: () -> Unit) {
-    val context = LocalContext.current
-    val player = remember {
-        androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
-            setMediaItem(androidx.media3.common.MediaItem.fromUri(url))
-            addListener(object : androidx.media3.common.Player.Listener {
-                override fun onPlaybackStateChanged(state: Int) { if (state == androidx.media3.common.Player.STATE_ENDED) onDone() }
-                override fun onPlayerError(error: androidx.media3.common.PlaybackException) { onDone() }
-            })
-            prepare(); playWhenReady = true
-        }
-    }
-    DisposableEffect(Unit) { onDispose { player.release() } }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    androidx.activity.compose.BackHandler { onDone() }
-    Box(Modifier.fillMaxSize().background(Color.Black)
-        .onPreviewKeyEvent { e -> if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) onDone(); true }
-        .focusRequester(focus).focusable()
-        .pointerInput(Unit) { detectTapGestures { onDone() } }) {
-        androidx.compose.ui.viewinterop.AndroidView({ c -> androidx.media3.ui.PlayerView(c).apply { useController = false; this.player = player } },
-            Modifier.fillMaxSize())
     }
 }

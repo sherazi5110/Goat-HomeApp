@@ -86,6 +86,14 @@ public class SettingsActivity extends Activity {
         TextView sub = U.text(this, "Ad-free by design · CloudStream extensions · your XGIMI home", 13, 0x99FFFFFF, U.REG);
         list.addView(sub, U.llp(U.WRAP, U.WRAP, 0, 8, 0, 6));
 
+        section("DEFAULT HOME SCREEN");
+        action("Make Goat Home the home screen", () -> DefaultHome.isDefault(this) ? "Yes \u2713" : "Not yet", this::makeDefault);
+        action("Home button opens Goat Home", () -> DefaultHome.homeButtonOn(this) ? "On" : "Off \u00b7 no PC needed", () -> {
+            Toast.makeText(this, "Choose \"Goat Home App button\" and turn it on", Toast.LENGTH_LONG).show();
+            Apps.start(this, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        });
+        action("How it works", () -> "Step by step, with or without a PC", this::defaultGuide);
+
         section("CLOUDSTREAM & LIVE TV");
         item("Extensions", "Repositories, installed extensions and the player", () -> com.goat.home.cs.CsBridge.extensionsSummary(),
                 () -> go("extensions"), null);
@@ -130,25 +138,6 @@ public class SettingsActivity extends Activity {
                     "A background service only Google's home screen uses. Off saves memory.",
                     (on ? "pm disable-user --user 0 " : "pm enable ") + TVREC);
         });
-        action("Home screen", () -> goatIsHome() ? "Goat Home" : "Google TV", () -> {
-            if (goatIsHome()) {
-                confirmRun("Go back to the Google TV home screen?",
-                        "Turns Google's home and its recommendations back on and makes it the home screen. "
-                                + "Goat Home stays installed: open it from your apps any time to switch back.",
-                        "pm enable " + TVLAUNCHER + "; pm enable " + TVREC
-                                + "; cmd package set-home-activity " + TVLAUNCHER + "/.MainActivity"
-                                + "; settings delete secure enabled_accessibility_services; settings put secure accessibility_enabled 0"
-                                + "; am start -a android.intent.action.MAIN -c android.intent.category.HOME");
-            } else {
-                confirmRun("Make Goat Home your home screen?",
-                        "Switches Google's home off (it stays installed) and makes the Home button open Goat Home.",
-                        "cmd package set-home-activity " + getPackageName() + "/.HomeActivity"
-                                + "; settings put secure enabled_accessibility_services " + getPackageName() + "/" + getPackageName() + ".HomeButtonService"
-                                + "; settings put secure accessibility_enabled 1"
-                                + "; pm disable-user --user 0 " + TVREC + "; pm disable-user --user 0 " + TVLAUNCHER
-                                + "; am start -n " + getPackageName() + "/.HomeActivity");
-            }
-        });
 
         section("GENERAL");
         choice("Ambient mode after", U.P_AMBIENT_MIN, 3,
@@ -163,6 +152,63 @@ public class SettingsActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ pieces
+
+    // ------------------------------------------------------------------ default home screen
+
+    private void makeDefault() {
+        if (DefaultHome.isDefault(this)) {
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Goat Home is your home screen")
+                    .setMessage("Go back to the original home screen? It's switched back on and Goat Home stays installed.")
+                    .setPositiveButton("Switch back", (d, w) -> runAdb(DefaultHome.restore(this)))
+                    .setNegativeButton("Keep Goat Home", null).show();
+            return;
+        }
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Make Goat Home your home screen?")
+                .setMessage("Goat Home becomes the home screen, the remote's Home button opens it, and the original home screen is "
+                        + "switched off (it stays installed: \"Switch back\" here turns it on again).\n\n"
+                        + "This uses the projector's network debugging. If it asks \"Allow network debugging?\", tick Always allow and press Allow.")
+                .setPositiveButton("Make it the home screen", (d, w) -> runAdb(DefaultHome.makeDefault(this)))
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    /** Runs [cmd] through the device's own debugging port; when that's off, explains how to turn it on. */
+    private void runAdb(final String cmd) {
+        Toast.makeText(this, "Working\u2026", Toast.LENGTH_SHORT).show();
+        U.IO.execute(() -> {
+            final String out = AdbLocal.exec(getApplicationContext(), cmd);
+            U.MAIN.post(() -> {
+                if (out != null) Toast.makeText(this, "Done", Toast.LENGTH_SHORT).show();
+                else if ("waiting".equals(AdbLocal.state))
+                    Toast.makeText(this, "Allow the network debugging prompt on screen (Always allow), then try again", Toast.LENGTH_LONG).show();
+                else defaultGuide();
+                for (Runnable r : refreshers) r.run();
+            });
+        });
+    }
+
+    private void defaultGuide() {
+        String msg = "Android TV has no setting to choose a home screen, so Goat Home switches itself in with a debugging command. Once:\n\n"
+                + "1. Settings \u2192 Device Preferences \u2192 About (on Google TV: System \u2192 About). Select \"Build\" (\"Android TV OS build\") 7 times until it says you're a developer.\n\n"
+                + "2. Back \u2192 Developer options: turn on USB debugging and Network debugging (called ADB over network on some devices).\n\n"
+                + "3. Come back here: Default home screen \u2192 Make Goat Home the home screen. When \"Allow network debugging?\" appears, tick Always allow and press Allow, then choose it again.\n\n"
+                + "No Network debugging option (Chromecast with Google TV, Mi Box S 2nd gen)? From a Windows PC run use-goat-home.bat, or these commands:\n\n"
+                + DefaultHome.pcCommands(this) + "\n\n"
+                + "Without any of that: \"Home button opens Goat Home\" (Accessibility settings) makes the remote's Home button open Goat Home; "
+                + "the original home screen may still flash for a moment.";
+        TextView t = U.text(this, msg, 13, 0xFFFFFFFF, U.REG);
+        t.setTextIsSelectable(false);
+        t.setPadding(U.s(24), U.s(12), U.s(24), U.s(8));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(t);
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Make Goat Home the home screen")
+                .setView(sv)
+                .setPositiveButton("Developer options", (d, w) -> Apps.start(this, new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)))
+                .setNeutralButton("Accessibility", (d, w) -> Apps.start(this, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
+                .setNegativeButton("Close", null).show();
+    }
 
     // ------------------------------------------------------------------ pages
 

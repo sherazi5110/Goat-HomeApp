@@ -28,6 +28,9 @@ rem -- make Goat Home the home screen; a tiny helper sends the remote's Home but
 "%ADB%" -s %IP% shell cmd package set-home-activity %P%/.HomeActivity
 "%ADB%" -s %IP% shell settings put secure enabled_accessibility_services %P%/%P%.HomeButtonService
 "%ADB%" -s %IP% shell settings put secure accessibility_enabled 1
+rem -- the stock home screen off (it stays installed; use-original-home.bat turns it back on) --
+"%ADB%" -s %IP% shell pm disable-user --user 0 com.google.android.tvlauncher >nul 2>&1
+"%ADB%" -s %IP% shell pm disable-user --user 0 com.google.android.apps.tv.launcherx >nul 2>&1
 rem -- hand over your settings (kept only on the projector) --
 set "X="
 if not "%NAME%"=="" set X=%X% --es name "%NAME%"

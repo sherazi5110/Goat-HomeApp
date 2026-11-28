@@ -68,12 +68,24 @@ import com.lagradost.cloudstream3.SearchResponse
 
 /** Goat Home's colours (the launcher's dark glass look, with its warm accent). */
 object Palette {
-    val background = Color(0xFF0B0B10)
-    val surface = Color(0xFF15151C)
-    val surfaceHigh = Color(0xFF22222C)
-    val card = Color(0xFF17171F)
-    val outline = Color(0xFF34343C)
+    var background = Color(0xFF0B0B10)
+    var surface = Color(0xFF15151C)
+    var surfaceHigh = Color(0xFF22222C)
+    var card = Color(0xFF17171F)
+    var outline = Color(0xFF34343C)
     var accent = Color(0xFFFFB36B)
+
+    /** Takes the launcher's theme (Settings → Theme): its background for the surfaces, its accent. Returns whether it changed. */
+    fun load(c: android.content.Context): Boolean {
+        val bg = Color(com.goat.home.ThemeColors.background(c))
+        val acc = Color(com.goat.home.ThemeColors.accent(c))
+        if (bg == background && acc == accent) return false
+        fun lift(f: Float) = androidx.compose.ui.graphics.lerp(bg, Color.White, f)
+        background = androidx.compose.ui.graphics.lerp(bg, Color.Black, 0.25f)
+        surface = lift(0.06f); surfaceHigh = lift(0.12f); card = lift(0.08f); outline = lift(0.2f)
+        accent = acc
+        return true
+    }
     val text = Color.White
     val muted = Color(0xFFA1A1AA)
     val tmdb = Color(0xFF01B4E4)

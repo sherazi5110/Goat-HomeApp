@@ -161,6 +161,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     @Override protected void onResume() {
         super.onResume();
+        offerDefault();
         lastInput = System.currentTimeMillis();
         refreshCs();
     }
@@ -243,6 +244,20 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         } else if (key.startsWith("cat_") || key.startsWith("hide_") || key.startsWith("pin_")) {
             loadApps();
         }
+    }
+
+    /** Once: when Goat Home isn't the home screen yet, offer to make it one (Settings → Default home screen). */
+    private void offerDefault() {
+        if (prefs.getBoolean("asked_default", false) || DefaultHome.isDefault(this) || DefaultHome.homeButtonOn(this)) return;
+        prefs.edit().putBoolean("asked_default", true).apply();
+        U.MAIN.postDelayed(() -> {
+            if (isFinishing()) return;
+            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Make Goat Home your home screen?")
+                    .setMessage("So the remote's Home button always opens it. Settings \u2192 Default home screen shows how; you can switch back any time.")
+                    .setPositiveButton("Set it up", (d, w) -> startActivity(new Intent(this, SettingsActivity.class)))
+                    .setNegativeButton("Later", null).show();
+        }, 1500);
     }
 
     private void applyIntentExtras(Intent i) {
@@ -1175,7 +1190,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     /** Hold OK (or long-press) on a tile: move it or hide it. */
     private void tileMenu(final String key, final String name) {
         final String[] items = {"Move", "Move to the start", "Move to the end", "Hide from Home",
-                "Set banner image\u2026", "Set logo\u2026", "Set intro video\u2026", "Use the default banner, logo and intro"};
+                "Set banner image\u2026", "Set logo\u2026", "Use the default banner and logo"};
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(name)
                 .setItems(items, (d, which) -> {
@@ -1197,11 +1212,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                                 prefs.getString((which == 4 ? "banner_" : "logo_") + key, ""),
                                 url -> { prefs.edit().putString((which == 4 ? "banner_" : "logo_") + key, url).apply(); heroKey = null; focusTile(key); });
                     } else if (which == 6) {
-                        askUrl("Intro video for " + name, "A direct video address (.mp4, .webm or .m3u8). It plays each time " + name
-                                        + " opens; any key or a tap skips it. YouTube page links can't play here.",
-                                prefs.getString("intro_" + key, ""), url -> prefs.edit().putString("intro_" + key, url).apply());
-                    } else if (which == 7) {
-                        prefs.edit().remove("banner_" + key).remove("logo_" + key).remove("intro_" + key).apply();
+                        prefs.edit().remove("banner_" + key).remove("logo_" + key).apply();
                         heroKey = null;
                         focusTile(key);
                     } else {
