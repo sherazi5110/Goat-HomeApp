@@ -53,7 +53,7 @@ Horizon ships no extensions. If the user gave a repository (`CS_REPO`) or a play
 
 ## 4. Horizon Home (A)
 
-1. Get `HorizonHome.apk` from this repo's **Releases → latest** (or build it: `./scripts/fetch-upstream.sh` then `./gradlew :launcher:assembleRelease`, needs JDK 21 and the Android SDK, platform 36). Put it in the `windows` folder.
+1. Get `HorizonHome.apk` from https://github.com/sherazi5110/New-launcher/releases/latest (or build it: `./scripts/fetch-upstream.sh` then `./gradlew :launcher:assembleRelease`, needs JDK 21 and the Android SDK, platform 36). Put it in the `windows` folder.
 2. Run `install-horizon.bat`. It installs the app, grants its permissions, backs up the current home screen and Home-button setting, makes Horizon the home screen, and passes the keys from `config.bat`.
 3. On the TV: if it asks **"Allow network debugging?"** again (Horizon uses it for the memory panel and the in-app projector settings), the user allows it.
 4. Check with a screenshot. Undo any time: `use-original-home.bat` (or `uninstall-horizon.bat`).

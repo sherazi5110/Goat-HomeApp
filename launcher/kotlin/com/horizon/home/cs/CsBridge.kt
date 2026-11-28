@@ -73,6 +73,11 @@ object CsBridge {
         }
     }
 
+    @JvmStatic fun liveSummary(): String {
+        val s = LiveTv.saved()
+        return if (s.isEmpty()) "No sources" else "${s.count { it.enabled }} of ${s.size} sources on"
+    }
+
     /** True while installed extensions are still loading (just after start). */
     @JvmStatic fun loading(): Boolean = !PluginManager.ready.value
 

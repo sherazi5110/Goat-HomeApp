@@ -88,6 +88,14 @@ class CsActivity : com.lagradost.cloudstream3.MainActivity() {
         }
         if (fresh) Nav.stack.clear()
         Nav.stack += first
+        // From Horizon's settings: an extension's own settings (they need this screen to show).
+        i?.getStringExtra(EXTRA_PLUGIN)?.let { name ->
+            val plugin = PluginManager.loaded.values.firstOrNull { it.data.internalName == name }?.instance as? com.lagradost.cloudstream3.plugins.Plugin
+            window.decorView.post {
+                runCatching { plugin?.openSettings?.invoke(this) ?: App.toast("$name has no settings") }
+                    .onFailure { App.toast("Couldn't open its settings: ${it.message ?: it}") }
+            }
+        }
         if (i?.getStringExtra(EXTRA_SCREEN) == "resume") {
             Playback.resume(App.scope, i.getStringExtra(EXTRA_API).orEmpty(), i.getStringExtra(EXTRA_URL).orEmpty())
         }
@@ -123,6 +131,10 @@ class CsActivity : com.lagradost.cloudstream3.MainActivity() {
         const val EXTRA_URL = "url"
         const val EXTRA_NAME = "name"
         const val EXTRA_POSTER = "poster"
+        const val EXTRA_PLUGIN = "plugin"
+
+        @JvmStatic fun openPluginSettings(c: Context, internalName: String) =
+            c.startActivity(Intent(c, CsActivity::class.java).putExtra(EXTRA_SCREEN, "settings").putExtra(EXTRA_PLUGIN, internalName))
 
         @JvmStatic fun openExtension(c: Context, apiName: String) =
             c.startActivity(Intent(c, CsActivity::class.java).putExtra(EXTRA_API, apiName))

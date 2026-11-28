@@ -41,6 +41,9 @@ object App {
             kotlinx.coroutines.delay(20_000)
             if (Settings.autoUpdateExtensions) runCatching { PluginManager.updateAll() }.getOrNull()
                 ?.takeIf { it.isNotEmpty() }?.let { toast("Updated ${it.joinToString()}") }
+            // Horizon's own update: once a day, it only says so (installing is in Settings → Updates and backup).
+            if (Updates.auto && System.currentTimeMillis() - Updates.lastCheck > 20 * 3600_000L)
+                runCatching { Updates.check() }.getOrNull()?.let { toast("A Horizon update is available: Settings → Updates and backup") }
         }
     }
 

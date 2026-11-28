@@ -35,9 +35,12 @@ import java.util.Set;
 /** Home settings: the look of Home, CloudStream extensions, Live TV and projector tweaks. */
 public class SettingsActivity extends Activity {
     private SharedPreferences prefs;
-    private LinearLayout list;
-    private final List<Runnable> refreshers = new ArrayList<>();
-    private int accent = 0xFFFFB36B;
+    LinearLayout list;
+    final List<Runnable> refreshers = new ArrayList<>();
+    int accent = 0xFFFFB36B;
+    private ScrollView scroll;
+    /** The page shown: "main", or one of SettingsPages' pages (extensions, a repository, Live TV, backup). */
+    String page = "main";
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -56,6 +59,7 @@ public class SettingsActivity extends Activity {
         root.addView(panel, U.flp(U.s(600), U.MATCH, Gravity.END, 0, 24, 24, 24));
 
         ScrollView sv = new ScrollView(this);
+        scroll = sv;
         sv.setVerticalScrollBarEnabled(false);
         sv.setVerticalFadingEdgeEnabled(true);
         sv.setFadingEdgeLength(U.s(40));
@@ -82,35 +86,13 @@ public class SettingsActivity extends Activity {
         TextView sub = U.text(this, "Ad-free by design · CloudStream extensions · your XGIMI home", 13, 0x99FFFFFF, U.REG);
         list.addView(sub, U.llp(U.WRAP, U.WRAP, 0, 8, 0, 6));
 
-        section("CLOUDSTREAM EXTENSIONS");
-        action("Add repository or extension", () -> "A repository code or link, or an extension's .cs3 link", this::addExtension);
-        action("Repositories & extensions", () -> com.horizon.home.cs.CsBridge.extensionsSummary(),
-                () -> com.horizon.home.cs.CsActivity.openSettings(this));
-        action("Update all extensions", () -> "Install newer versions from their repositories", com.horizon.home.cs.CsBridge::updateAll);
-        final com.horizon.home.cs.Settings cs = com.horizon.home.cs.Settings.INSTANCE;
-        action("Update extensions automatically", () -> cs.getAutoUpdateExtensions() ? "On" : "Off",
-                () -> cs.setAutoUpdateExtensions(!cs.getAutoUpdateExtensions()));
-        action("Start the best source by itself", () -> cs.getAutoPlay() ? "On" : "Off \u00b7 you choose the source",
-                () -> cs.setAutoPlay(!cs.getAutoPlay()));
-        action("Prepare sources on the title page", () -> cs.getPrepareSources() ? "On" : "Off",
-                () -> cs.setPrepareSources(!cs.getPrepareSources()));
-        final int[] waits = {20, 40, 60, 90};
-        action("Look for sources for", () -> cs.getSourcesTimeoutSeconds() + " seconds", () -> {
-            int i = 0;
-            while (i < waits.length && waits[i] != cs.getSourcesTimeoutSeconds()) i++;
-            cs.setSourcesTimeoutSeconds(waits[(i + 1) % waits.length]);
-        });
-        final int[] qualities = {0, 2160, 1080, 720};
-        final String[] qualityNames = {"Best available", "4K", "1080p", "720p"};
-        action("Preferred quality", () -> {
-            for (int i = 0; i < qualities.length; i++) if (qualities[i] == cs.getPreferredQuality()) return qualityNames[i];
-            return qualityNames[0];
-        }, () -> {
-            int i = 0;
-            while (i < qualities.length && qualities[i] != cs.getPreferredQuality()) i++;
-            cs.setPreferredQuality(qualities[(i + 1) % qualities.length]);
-        });
-        action("Preferred audio languages", () -> cs.getAudioLanguage().isEmpty() ? "Any" : cs.getAudioLanguage(), this::editLanguages);
+        section("CLOUDSTREAM & LIVE TV");
+        item("Extensions", "Repositories, installed extensions and the player", () -> com.horizon.home.cs.CsBridge.extensionsSummary(),
+                () -> go("extensions"), null);
+        item("Live TV", "Sources, free channels by country and options", () -> com.horizon.home.cs.CsBridge.liveSummary(),
+                () -> go("livetv"), null);
+        item("Updates and backup", "App updates and a backup file", null, () -> go("backup"), null);
+        item("Open Live TV", null, null, () -> com.horizon.home.cs.CsActivity.openLive(this), null);
 
         section("LOOK");
         choice("Screen edge margin", "edge", 64, new int[] {48, 64, 80, 96},
@@ -168,10 +150,6 @@ public class SettingsActivity extends Activity {
             }
         });
 
-        section("LIVE TV");
-        action("Open Live TV", () -> "Channels and the TV guide", () -> com.horizon.home.cs.CsActivity.openLive(this));
-        action("Live TV sources", () -> "M3U playlists and Xtream Codes logins", () -> com.horizon.home.cs.CsActivity.openLiveSources(this));
-
         section("GENERAL");
         choice("Ambient mode after", U.P_AMBIENT_MIN, 3,
                 new int[] {0, 1, 3, 5, 10, 20}, new String[] {"Never", "1 minute", "3 minutes", "5 minutes", "10 minutes", "20 minutes"});
@@ -184,13 +162,110 @@ public class SettingsActivity extends Activity {
 
     // ------------------------------------------------------------------ pieces
 
-    private void section(String title) {
+    // ------------------------------------------------------------------ pages
+
+    /** Shows [p] ("main" or a SettingsPages page), at its top. */
+    void go(String p) {
+        page = p;
+        if ("main".equals(p)) build(); else SettingsPages.INSTANCE.build(this, p);
+        scroll.scrollTo(0, 0);
+        list.post(() -> {
+            for (int i = 0; i < list.getChildCount(); i++) {
+                View c = list.getChildAt(i);
+                if (c.isFocusable()) { c.requestFocus(); break; }
+            }
+        });
+    }
+
+    /** Redraws the page shown (after something changed). */
+    void redraw() {
+        int y = scroll.getScrollY();
+        View f = getCurrentFocus();
+        int fi = f != null ? list.indexOfChild(f) : -1;
+        if ("main".equals(page)) build(); else SettingsPages.INSTANCE.build(this, page);
+        scroll.post(() -> {
+            scroll.scrollTo(0, y);
+            if (fi >= 0 && fi < list.getChildCount()) list.getChildAt(fi).requestFocus();
+        });
+    }
+
+    @Override public void onBackPressed() {
+        if (!"main".equals(page)) go(SettingsPages.INSTANCE.parent(page));
+        else super.onBackPressed();
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        SettingsPages.INSTANCE.onResult(this, request, result, data);
+    }
+
+    /** A page's title and its explanation. */
+    void header(String title, String subtitle) {
+        TextView h = V.text(this, title, 26, 800, 0xFFFFFFFF);
+        list.addView(h);
+        if (!TextUtils.isEmpty(subtitle)) {
+            TextView sub = U.text(this, subtitle, 13, 0x99FFFFFF, U.REG);
+            sub.setLineSpacing(U.f(2), 1f);
+            list.addView(sub, U.llp(U.WRAP, U.WRAP, 0, 8, 0, 6));
+        }
+    }
+
+    /** A row with a title, an explanation, a value on the right; OK runs [onClick], holding OK runs [onLongClick]. */
+    LinearLayout item(String title, String subtitle, final Text value, final Runnable onClick, final Runnable onLongClick) {
+        final LinearLayout row = rowBase(title, subtitle);
+        final TextView val = U.text(this, "", 13, 0xB3FFFFFF, U.REG);
+        val.setMaxWidth(U.s(230));
+        val.setGravity(Gravity.END);
+        row.addView(val, U.llp(U.WRAP, U.WRAP, 12, 0, 0, 0));
+        final Runnable refresh = () -> val.setText(value == null ? "" : value.get());
+        refreshers.add(refresh);
+        focusStyle(row, val);
+        if (onClick != null) row.setOnClickListener(v -> { onClick.run(); refresh.run(); });
+        if (onLongClick != null) row.setOnLongClickListener(v -> { onLongClick.run(); return true; });
+        refresh.run();
+        return row;
+    }
+
+    interface Flag { boolean get(); }
+    interface SetFlag { void set(boolean on); }
+
+    /** An on/off row like the launcher's own toggles, for settings kept elsewhere. */
+    LinearLayout switchItem(String title, String subtitle, final Flag get, final SetFlag set, final Runnable onLongClick) {
+        final LinearLayout row = rowBase(title, subtitle);
+        final View sw = new View(this);
+        final View knob = new View(this);
+        FrameLayout track = new FrameLayout(this);
+        track.addView(sw, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        track.addView(knob, U.flp(U.s(18), U.s(18), Gravity.CENTER_VERTICAL | Gravity.START, 3, 0, 3, 0));
+        row.addView(track, U.llp(U.s(44), U.s(24), 16, 0, 0, 0));
+        final Runnable refresh = () -> {
+            boolean on = get.get();
+            sw.setBackground(U.round(on ? accent : 0x40FFFFFF, 12));
+            knob.setBackground(U.round(0xFFFFFFFF, 9));
+            knob.setTranslationX(on ? U.f(20) : 0);
+        };
+        refreshers.add(refresh);
+        focusStyle(row, null);
+        row.setOnClickListener(v -> { set.set(!get.get()); refresh.run(); });
+        if (onLongClick != null) row.setOnLongClickListener(v -> { onLongClick.run(); return true; });
+        refresh.run();
+        return row;
+    }
+
+    /** A line of explanation between rows. */
+    void note(String text) {
+        TextView t = U.text(this, text, 12, 0x99FFFFFF, U.REG);
+        t.setLineSpacing(U.f(2), 1f);
+        list.addView(t, U.llp(U.MATCH, U.WRAP, 4, 0, 4, 10));
+    }
+
+    void section(String title) {
         TextView t = U.text(this, title, 11.5f, accent, U.MED);
         t.setLetterSpacing(0.2f);
         list.addView(t, U.llp(U.WRAP, U.WRAP, 4, 28, 0, 10));
     }
 
-    private LinearLayout rowBase(String title, String subtitle) {
+    LinearLayout rowBase(String title, String subtitle) {
         final LinearLayout row = U.row(this);
         row.setPadding(U.s(18), U.s(13), U.s(18), U.s(13));
         row.setFocusable(true);
@@ -209,7 +284,7 @@ public class SettingsActivity extends Activity {
         return row;
     }
 
-    private void focusStyle(final View row, final TextView value) {
+    void focusStyle(final View row, final TextView value) {
         row.setOnFocusChangeListener((v, has) -> {
             v.setBackground(has ? U.ring(0x24FFFFFF, accent, 2, 14) : U.round(0x0DFFFFFF, 14));
             if (value != null) value.setTextColor(has ? 0xFFFFFFFF : 0xB3FFFFFF);
@@ -461,40 +536,6 @@ public class SettingsActivity extends Activity {
     @Override public void onRequestPermissionsResult(int c, String[] p, int[] r) {
         super.onRequestPermissionsResult(c, p, r);
         for (Runnable x : refreshers) x.run();
-    }
-
-    /** A repository's code or link, or an extension's .cs3 link. */
-    private void addExtension() {
-        final EditText et = new EditText(this);
-        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        et.setHint("Code, https://\u2026/repo.json or \u2026.cs3");
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Add repository or extension")
-                .setMessage("Repositories: install their extensions in Repositories & extensions. A .cs3 link installs that one extension.")
-                .setView(et)
-                .setPositiveButton("Add", (d, w) -> {
-                    com.horizon.home.cs.CsBridge.addRepositoryOrExtension(et.getText().toString());
-                    for (Runnable r : refreshers) r.run();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-    }
-
-    private void editLanguages() {
-        final com.horizon.home.cs.Settings cs = com.horizon.home.cs.Settings.INSTANCE;
-        final EditText et = new EditText(this);
-        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        et.setText(cs.getAudioLanguage());
-        et.setHint("e.g. English, Hindi");
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Sources in these languages first")
-                .setView(et)
-                .setPositiveButton("Save", (d, w) -> {
-                    cs.setAudioLanguage(et.getText().toString().trim());
-                    for (Runnable r : refreshers) r.run();
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
     }
 
     private void editName() {
