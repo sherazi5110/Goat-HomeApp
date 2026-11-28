@@ -16,6 +16,9 @@
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
     <!-- Settings → Updates and backup installs Goat Home's own updates. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Granted once through debugging (Settings → Default home screen or install-goat-home.bat): lets Goat Home keep
+         its Home-button helper switched on by itself. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
 
     <queries>
         <intent>

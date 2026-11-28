@@ -45,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -336,4 +337,24 @@ inline fun <T> androidx.compose.foundation.lazy.grid.LazyGridScope.uniqueItems(
 ) {
     val keys = uniqueKeys(items, key)
     items(items.size, key = { keys[it] }) { content(items[it]) }
+}
+
+/**
+ * For a menu opened by holding OK (Stream Goat's fix): the remote keeps sending OK while it's held, and the menu
+ * received those and the release, so letting go picked its first entry ("Mark as watched"). Until a new OK press,
+ * OK is ignored here: the menu waits for you to move to an entry and press OK.
+ */
+fun Modifier.freshOkOnly(): Modifier = composed {
+    var armed by remember { mutableStateOf(false) }
+    this.onPreviewKeyEvent { e ->
+        val k = e.nativeKeyEvent
+        val ok = k.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || k.keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
+            k.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER || k.keyCode == android.view.KeyEvent.KEYCODE_BUTTON_A
+        when {
+            !ok -> false
+            k.action == android.view.KeyEvent.ACTION_DOWN && k.repeatCount == 0 -> { armed = true; false }
+            k.action == android.view.KeyEvent.ACTION_DOWN -> !armed
+            else -> !armed
+        }
+    }
 }

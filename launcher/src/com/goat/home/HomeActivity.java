@@ -162,6 +162,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     @Override protected void onResume() {
         super.onResume();
         offerDefault();
+        // Android sometimes switches accessibility services off (after an update): switch the helper back on.
+        if (prefs.getBoolean("keep_home_button", true) && !DefaultHome.homeButtonOn(this)) DefaultHome.forceHomeButton(this);
         lastInput = System.currentTimeMillis();
         refreshCs();
     }
@@ -252,11 +254,11 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         prefs.edit().putBoolean("asked_default", true).apply();
         U.MAIN.postDelayed(() -> {
             if (isFinishing()) return;
-            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            U.freshOk(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle("Make Goat Home your home screen?")
                     .setMessage("So the remote's Home button always opens it. Settings \u2192 Default home screen shows how; you can switch back any time.")
                     .setPositiveButton("Set it up", (d, w) -> startActivity(new Intent(this, SettingsActivity.class)))
-                    .setNegativeButton("Later", null).show();
+                    .setNegativeButton("Later", null).show());
         }, 1500);
     }
 
@@ -1191,7 +1193,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private void tileMenu(final String key, final String name) {
         final String[] items = {"Move", "Move to the start", "Move to the end", "Hide from Home",
                 "Set banner image\u2026", "Set logo\u2026", "Use the default banner and logo"};
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        U.freshOk(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(name)
                 .setItems(items, (d, which) -> {
                     if (which == 0) {
@@ -1223,7 +1225,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                         Toast.makeText(this, name + " is hidden. Bring it back in Settings \u2192 Show hidden tiles.", Toast.LENGTH_LONG).show();
                     }
                 })
-                .show();
+                .show());
     }
 
     interface OnText { void done(String text); }
@@ -1234,11 +1236,11 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         et.setText(value);
         et.setHint("https://\u2026");
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        U.freshOk(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(title).setMessage(message).setView(et)
                 .setPositiveButton("Save", (d, w) -> done.done(et.getText().toString().trim()))
                 .setNegativeButton("Cancel", null)
-                .show();
+                .show());
     }
 
     private int indexOfTile(String key) {
@@ -1500,14 +1502,14 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private void appMenu(final Apps.App a) {
         final boolean pinnedNow = prefs.getBoolean("pin_" + a.pkg, false);
         final String[] items = {pinnedNow ? "Unpin from Home" : "Pin to Home", "Hide from Home", "App info"};
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        U.freshOk(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(a.label)
                 .setItems(items, (d, which) -> {
                     if (which == 0) prefs.edit().putBoolean("pin_" + a.pkg, !pinnedNow).apply();
                     else if (which == 1) prefs.edit().putBoolean("hide_" + a.pkg, true).apply();
                     else Apps.start(this, new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.pkg)));
                 })
-                .show();
+                .show());
     }
 
     // ================================================================== data

@@ -16,7 +16,14 @@ public class HomeButtonService extends AccessibilityService {
 
     @Override public boolean onKeyEvent(KeyEvent e) {
         android.util.Log.i("GoatHomeKey", "key " + e.getKeyCode() + " action " + e.getAction());
-        if (e.getKeyCode() != KeyEvent.KEYCODE_HOME) return false;
+        // A button given a job in Settings → Remote buttons: opens its extension or app (on release).
+        if (e.getKeyCode() != KeyEvent.KEYCODE_HOME) {
+            if (RemoteButtons.reserved(e.getKeyCode())) return false;
+            String action = RemoteButtons.get(this, e.getKeyCode());
+            if (action == null) return false;
+            if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) RemoteButtons.open(this, action);
+            return true;
+        }
         if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) goHome();
         return true;
     }

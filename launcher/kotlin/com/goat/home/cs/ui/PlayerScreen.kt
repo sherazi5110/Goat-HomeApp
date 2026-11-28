@@ -132,6 +132,8 @@ fun PlayerScreen(screen: Screen.Player) {
     var locked by remember { mutableStateOf(false) }
     var poke by remember { mutableIntStateOf(0) }
     var sheet by remember(screen) { mutableStateOf(if (screen.chooseSource) Sheet.SOURCES else null) }
+    // The panel opened last: when it closes, the remote's selection goes back to its button.
+    var lastSheet by remember { mutableStateOf<Sheet?>(null) }
     var pinch by remember { mutableFloatStateOf(1f) }
     var osd by remember { mutableStateOf<String?>(null) }
     var styleVersion by remember { mutableIntStateOf(0) }
@@ -178,6 +180,7 @@ fun PlayerScreen(screen: Screen.Player) {
     }
     LaunchedEffect(osd) { if (osd != null) { delay(1200); osd = null } }
     LaunchedEffect(controls, sheet) { if (!controls && sheet == null) runCatching { rootFocus.requestFocus() } }
+    fun closeSheet() { sheet = null; if (c.started) { controls = true; poke++ } }
     // With "Start the best source by itself" off, the list opens as soon as sources come in.
     LaunchedEffect(c.links.isNotEmpty()) {
         if (!c.autoPlay && c.current == null && c.links.isNotEmpty() && sheet == null && screen.channel == null) sheet = Sheet.SOURCES
@@ -185,7 +188,7 @@ fun PlayerScreen(screen: Screen.Player) {
 
     BackHandler {
         when {
-            sheet != null -> sheet = null
+            sheet != null -> closeSheet()
             countdownLeft > 0 -> countdownCancelled = true
             controls && c.started -> controls = false
             else -> Nav.back()
@@ -210,8 +213,16 @@ fun PlayerScreen(screen: Screen.Player) {
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                     if (countdownLeft > 0) playNext() else { if (c.started) c.togglePause(); controls = true }; true
                 }
-                KeyEvent.KEYCODE_DPAD_LEFT -> { if (c.started && !c.isLive) { c.seekBy(-10_000); osd = "− 10 s" }; true }
-                KeyEvent.KEYCODE_DPAD_RIGHT -> { if (c.started && !c.isLive) { c.seekBy(10_000); osd = "+ 10 s" }; true }
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    if (c.started && !c.isLive) {
+                        // Held: faster the longer it's held.
+                        val step = seekStep(k.repeatCount)
+                        val back = k.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                        c.seekBy(if (back) -step else step)
+                        osd = (if (back) "− " else "+ ") + (if (step >= 60_000) "${step / 60_000} min" else "${step / 1000} s") + "   " + clock(c.time / 1000.0)
+                    }
+                    true
+                }
                 KeyEvent.KEYCODE_DPAD_UP -> { if (!(c.isLive && zap(-1))) controls = true; true }
                 KeyEvent.KEYCODE_DPAD_DOWN -> { if (!(c.isLive && zap(1))) controls = true; true }
                 KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> { controls = true; true }
@@ -247,7 +258,8 @@ fun PlayerScreen(screen: Screen.Player) {
                     RoundIcon(Icons.Filled.Lock, "Unlock", Modifier.padding(24.dp)) { locked = false; poke++ }
                 }
             } else AnimatedVisibility(controls && !inPip(), enter = fadeIn(), exit = fadeOut()) {
-                Controls(c, screen, sheetOpen = sheet != null, onSheet = { sheet = it }, onLock = { locked = true; poke++ }, poke = { poke++ })
+                Controls(c, screen, sheetOpen = sheet != null, focusOn = lastSheet,
+                    onSheet = { sheet = it; lastSheet = it; controls = false }, onLock = { locked = true; poke++ }, poke = { poke++ })
             }
             if (countdownLeft > 0) NextEpisodeCard(c, countdownLeft, Modifier.align(Alignment.BottomEnd).padding(end = 36.dp, bottom = 120.dp),
                 onPlay = playNext, onCancel = { countdownCancelled = true })
@@ -266,9 +278,9 @@ fun PlayerScreen(screen: Screen.Player) {
             .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(14.dp)).padding(horizontal = 22.dp, vertical = 12.dp)) }
 
         sheet?.let { s ->
-            if (s == Sheet.SOURCES) SourcesPanel(c) { sheet = null }
-            else if (s == Sheet.SUB_STYLE) SubtitleStylePanel(Modifier.align(Alignment.CenterEnd), onStyle = { styleVersion++ }) { sheet = null }
-            else SheetPanel(s, c, Modifier.align(Alignment.CenterEnd), onOpen = { sheet = it }, onStyle = { styleVersion++ }) { sheet = null }
+            if (s == Sheet.SOURCES) SourcesPanel(c) { closeSheet() }
+            else if (s == Sheet.SUB_STYLE) SubtitleStylePanel(Modifier.align(Alignment.CenterEnd), onStyle = { styleVersion++ }) { closeSheet() }
+            else SheetPanel(s, c, Modifier.align(Alignment.CenterEnd), onOpen = { sheet = it }, onStyle = { styleVersion++ }) { closeSheet() }
         }
     }
 }
@@ -282,11 +294,15 @@ private fun RoundIcon(icon: ImageVector, label: String, modifier: Modifier = Mod
 }
 
 @Composable
-private fun Controls(c: PlayerController, screen: Screen.Player, sheetOpen: Boolean, onSheet: (Sheet) -> Unit, onLock: () -> Unit, poke: () -> Unit) {
+private fun Controls(c: PlayerController, screen: Screen.Player, sheetOpen: Boolean, focusOn: Sheet?, onSheet: (Sheet) -> Unit, onLock: () -> Unit, poke: () -> Unit) {
     val playFocus = remember { FocusRequester() }
-    val inputMode = androidx.compose.ui.platform.LocalInputModeManager.current.inputMode
+    val buttons = remember { Sheet.entries.associateWith { FocusRequester() } }
+    // The remote always lands on something: Play/pause, or the button of the panel that just closed.
     LaunchedEffect(Unit) {
-        if (!sheetOpen && inputMode == androidx.compose.ui.input.InputMode.Keyboard) { delay(80); runCatching { playFocus.requestFocus() } }
+        if (sheetOpen) return@LaunchedEffect
+        delay(80)
+        val target = focusOn?.let { buttons[it] } ?: playFocus
+        runCatching { target.requestFocus() }.onFailure { runCatching { playFocus.requestFocus() } }
     }
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(15_000) } }
@@ -351,12 +367,13 @@ private fun Controls(c: PlayerController, screen: Screen.Player, sheetOpen: Bool
                     onValueChange = { dragging = it; poke() },
                     onValueChangeFinished = { dragging?.let { c.seekTo((it * c.length).toLong()) }; dragging = null },
                     colors = SliderDefaults.colors(thumbColor = Color.White, activeTrackColor = Palette.accent, inactiveTrackColor = Color.White.copy(alpha = 0.3f)),
-                    // Remote: ←/→ seek 10 s, ↑/↓ leave the bar.
+                    // Remote: ←/→ seek (faster while held), ↑/↓ leave the bar.
                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp).onPreviewKeyEvent { e ->
                         val down = e.nativeKeyEvent.action == KeyEvent.ACTION_DOWN
+                        val step = seekStep(e.nativeKeyEvent.repeatCount)
                         when (e.nativeKeyEvent.keyCode) {
-                            KeyEvent.KEYCODE_DPAD_LEFT -> { if (down) { c.seekBy(-10_000); poke() }; true }
-                            KeyEvent.KEYCODE_DPAD_RIGHT -> { if (down) { c.seekBy(10_000); poke() }; true }
+                            KeyEvent.KEYCODE_DPAD_LEFT -> { if (down) { c.seekBy(-step); poke() }; true }
+                            KeyEvent.KEYCODE_DPAD_RIGHT -> { if (down) { c.seekBy(step); poke() }; true }
                             KeyEvent.KEYCODE_DPAD_UP -> { if (down) focusManager.moveFocus(FocusDirection.Up); true }
                             KeyEvent.KEYCODE_DPAD_DOWN -> { if (down) focusManager.moveFocus(FocusDirection.Down); true }
                             else -> false
@@ -370,12 +387,12 @@ private fun Controls(c: PlayerController, screen: Screen.Player, sheetOpen: Bool
                 val narrow = maxWidth < 760.dp
                 Row(Modifier.fillMaxWidth().then(if (narrow) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
                     horizontalArrangement = if (narrow) Arrangement.spacedBy(2.dp) else Arrangement.SpaceBetween) {
-                    BarButton(Icons.AutoMirrored.Filled.List, "Sources") { onSheet(Sheet.SOURCES) }
-                    BarButton(Icons.Filled.ClosedCaption, "Subtitles") { onSheet(Sheet.SUBTITLES) }
-                    BarButton(Icons.Filled.Translate, "Audio") { onSheet(Sheet.AUDIO) }
-                    BarButton(Icons.Filled.HighQuality, c.qualityLabel) { onSheet(Sheet.QUALITY) }
-                    BarButton(Icons.Filled.Memory, "ExoPlayer") { onSheet(Sheet.ENGINE) }
-                    BarButton(Icons.Filled.Speed, "${c.speed}×") { onSheet(Sheet.SPEED) }
+                    BarButton(Icons.AutoMirrored.Filled.List, "Sources", Modifier.focusRequester(buttons.getValue(Sheet.SOURCES))) { onSheet(Sheet.SOURCES) }
+                    BarButton(Icons.Filled.ClosedCaption, "Subtitles", Modifier.focusRequester(buttons.getValue(Sheet.SUBTITLES))) { onSheet(Sheet.SUBTITLES) }
+                    BarButton(Icons.Filled.Translate, "Audio", Modifier.focusRequester(buttons.getValue(Sheet.AUDIO))) { onSheet(Sheet.AUDIO) }
+                    BarButton(Icons.Filled.HighQuality, c.qualityLabel, Modifier.focusRequester(buttons.getValue(Sheet.QUALITY))) { onSheet(Sheet.QUALITY) }
+                    BarButton(Icons.Filled.Memory, "ExoPlayer", Modifier.focusRequester(buttons.getValue(Sheet.ENGINE))) { onSheet(Sheet.ENGINE) }
+                    BarButton(Icons.Filled.Speed, "${c.speed}×", Modifier.focusRequester(buttons.getValue(Sheet.SPEED))) { onSheet(Sheet.SPEED) }
                     BarButton(Icons.Filled.AspectRatio, c.zoomLabel) { c.cycleZoom(); poke() }
                     c.next?.let { n -> BarButton(Icons.Filled.SkipNext, "Next episode") { Nav.replace(Screen.Player(c.api, c.response, n)) } }
                 }
@@ -385,8 +402,8 @@ private fun Controls(c: PlayerController, screen: Screen.Player, sheetOpen: Bool
 }
 
 @Composable
-private fun BarButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Row(Modifier.card(RoundedCornerShape(8.dp), onClick = onClick).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun BarButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(modifier.card(RoundedCornerShape(8.dp), onClick = onClick).padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
         Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
@@ -685,4 +702,11 @@ private fun inPip(): Boolean {
     val ctx = LocalContext.current
     androidx.compose.ui.platform.LocalConfiguration.current  // read so this recomposes when the window changes
     return ctx.findActivity()?.isInPictureInPictureMode == true
+}
+
+/** Seeking with ← → held down: 10 s steps, then 30 s, then a minute. */
+private fun seekStep(repeat: Int): Long = when {
+    repeat >= 20 -> 60_000L
+    repeat >= 6 -> 30_000L
+    else -> 10_000L
 }

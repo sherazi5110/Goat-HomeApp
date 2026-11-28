@@ -225,7 +225,7 @@ private fun NavRow(api: MainAPI, tab: Tab, profile: Profiles.Profile, onTab: (Ta
                 Avatar(profile, 40)
                 Text(" ▾", color = Color.White, fontSize = 14.sp)
             }
-            DropdownMenu(menu, { menu = false }, Modifier.background(Palette.surface)) {
+            DropdownMenu(menu, { menu = false }, Modifier.freshOkOnly().background(Palette.surface)) {
                 Text(profile.name, style = MaterialTheme.typography.labelMedium, color = Palette.muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 DropdownMenuItem(text = { Text("Switch profile") }, leadingIcon = { Icon(Icons.Filled.People, null) }, onClick = { menu = false; switching = true })
                 DropdownMenuItem(text = { Text("Edit profile") }, leadingIcon = { Icon(Icons.Filled.Edit, null) }, onClick = { menu = false; editing = profile })

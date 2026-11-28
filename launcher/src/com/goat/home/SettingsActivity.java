@@ -88,10 +88,10 @@ public class SettingsActivity extends Activity {
 
         section("DEFAULT HOME SCREEN");
         action("Make Goat Home the home screen", () -> DefaultHome.isDefault(this) ? "Yes \u2713" : "Not yet", this::makeDefault);
-        action("Home button opens Goat Home", () -> DefaultHome.homeButtonOn(this) ? "On" : "Off \u00b7 no PC needed", () -> {
-            Toast.makeText(this, "Choose \"Goat Home App button\" and turn it on", Toast.LENGTH_LONG).show();
-            Apps.start(this, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-        });
+        action("Home button helper", () -> DefaultHome.homeButtonOn(this) ? "On" : "Off", this::homeButton);
+        toggle("Keep the helper switched on", "Turns it back on by itself if Android switches it off (after an update)", "keep_home_button", true);
+        item("Remote buttons", "Open an extension, an app or Live TV with a button of your remote", () -> RemoteButtons.mapped(this).size() + " set",
+                () -> go("buttons"), null);
         action("How it works", () -> "Step by step, with or without a PC", this::defaultGuide);
 
         section("CLOUDSTREAM & LIVE TV");
@@ -155,22 +155,53 @@ public class SettingsActivity extends Activity {
 
     // ------------------------------------------------------------------ default home screen
 
+    /**
+     * The Home-button helper (also opens the remote buttons' extensions and apps). Switched on directly when Goat Home
+     * may (permission granted once through debugging), else through debugging, else in Accessibility settings.
+     */
+    void homeButton() {
+        if (DefaultHome.homeButtonOn(this)) {
+            Toast.makeText(this, "The helper is on: the Home button and your remote buttons work", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (DefaultHome.forceHomeButton(this)) {
+            Toast.makeText(this, "Switched on", Toast.LENGTH_SHORT).show();
+            for (Runnable r : refreshers) r.run();
+            return;
+        }
+        Toast.makeText(this, "Working\u2026", Toast.LENGTH_SHORT).show();
+        U.IO.execute(() -> {
+            final String out = AdbLocal.exec(getApplicationContext(), DefaultHome.grantAndEnable(this));
+            U.MAIN.post(() -> {
+                if (out != null && DefaultHome.homeButtonOn(this)) Toast.makeText(this, "Switched on (and it stays on)", Toast.LENGTH_SHORT).show();
+                else if ("waiting".equals(AdbLocal.state))
+                    Toast.makeText(this, "Allow the network debugging prompt on screen (Always allow), then try again", Toast.LENGTH_LONG).show();
+                else {
+                    // No debugging: Android's own switch.
+                    Toast.makeText(this, "Choose \"Goat Home App button\" and turn it on", Toast.LENGTH_LONG).show();
+                    Apps.start(this, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                }
+                for (Runnable r : refreshers) r.run();
+            });
+        });
+    }
+
     private void makeDefault() {
         if (DefaultHome.isDefault(this)) {
-            new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            U.freshOk(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle("Goat Home is your home screen")
                     .setMessage("Go back to the original home screen? It's switched back on and Goat Home stays installed.")
                     .setPositiveButton("Switch back", (d, w) -> runAdb(DefaultHome.restore(this)))
-                    .setNegativeButton("Keep Goat Home", null).show();
+                    .setNegativeButton("Keep Goat Home", null).show());
             return;
         }
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        U.freshOk(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Make Goat Home your home screen?")
                 .setMessage("Goat Home becomes the home screen, the remote's Home button opens it, and the original home screen is "
                         + "switched off (it stays installed: \"Switch back\" here turns it on again).\n\n"
                         + "This uses the projector's network debugging. If it asks \"Allow network debugging?\", tick Always allow and press Allow.")
                 .setPositiveButton("Make it the home screen", (d, w) -> runAdb(DefaultHome.makeDefault(this)))
-                .setNegativeButton("Cancel", null).show();
+                .setNegativeButton("Cancel", null).show());
     }
 
     /** Runs [cmd] through the device's own debugging port; when that's off, explains how to turn it on. */
@@ -202,12 +233,12 @@ public class SettingsActivity extends Activity {
         t.setPadding(U.s(24), U.s(12), U.s(24), U.s(8));
         ScrollView sv = new ScrollView(this);
         sv.addView(t);
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        U.freshOk(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Make Goat Home the home screen")
                 .setView(sv)
                 .setPositiveButton("Developer options", (d, w) -> Apps.start(this, new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)))
                 .setNeutralButton("Accessibility", (d, w) -> Apps.start(this, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
-                .setNegativeButton("Close", null).show();
+                .setNegativeButton("Close", null).show());
     }
 
     // ------------------------------------------------------------------ pages
@@ -424,7 +455,7 @@ public class SettingsActivity extends Activity {
 
     /** Asks first, then runs the shell command on the projector itself (through its network-debugging port). */
     private void confirmRun(String title, String message, final String cmd) {
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        U.freshOk(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(title)
                 .setMessage(message)
                 .setPositiveButton("Yes", (d, w) -> {
@@ -445,7 +476,7 @@ public class SettingsActivity extends Activity {
                     });
                 })
                 .setNegativeButton("Cancel", null)
-                .show();
+                .show());
     }
 
     private void action(String title, final Text value, final Runnable onClick) {
@@ -591,7 +622,7 @@ public class SettingsActivity extends Activity {
         et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         et.setText(prefs.getString(U.P_NAME, ""));
         et.setSelectAllOnFocus(true);
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        U.freshOk(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Name for the greeting")
                 .setView(et)
                 .setPositiveButton("Save", (d, w) -> {
@@ -599,7 +630,7 @@ public class SettingsActivity extends Activity {
                     for (Runnable r : refreshers) r.run();
                 })
                 .setNegativeButton("Cancel", null)
-                .show();
+                .show());
     }
 
     private String themeName() {

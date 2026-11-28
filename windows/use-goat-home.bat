@@ -11,6 +11,7 @@ set "B=%~dp0backup"
 if not exist "%B%" mkdir "%B%"
 "%ADB%" connect %IP% >nul 2>&1
 "%ADB%" -s %IP% get-state >nul 2>&1 || ( echo Can't reach the device at %IP%. & echo - Is it on and on the same Wi-Fi? & echo - Android 11+ / Google TV ^(Mi Box S 2nd gen, Chromecast^): run pair-device.bat first. & echo - Otherwise run find-projector.bat, then setup-config.bat. & pause & exit /b 1 )
+"%ADB%" -s %IP% shell pm grant com.goat.home android.permission.WRITE_SECURE_SETTINGS >nul 2>&1
 "%ADB%" -s %IP% shell cmd package set-home-activity com.goat.home/.HomeActivity
 "%ADB%" -s %IP% shell settings put secure enabled_accessibility_services com.goat.home/com.goat.home.HomeButtonService
 "%ADB%" -s %IP% shell settings put secure accessibility_enabled 1

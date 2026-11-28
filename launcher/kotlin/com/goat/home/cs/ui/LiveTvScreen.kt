@@ -303,7 +303,7 @@ private fun LiveContent(all: List<LiveTv.Channel>, now: Long, guideVersion: Int,
                             .card(RoundedCornerShape(50)) { countryMenu = true }
                             .background(if (country != null) Palette.accent else Palette.surfaceHigh, RoundedCornerShape(50))
                             .padding(horizontal = 14.dp, vertical = 8.dp))
-                        androidx.compose.material3.DropdownMenu(countryMenu, { countryMenu = false }, Modifier.heightIn(max = 420.dp)) {
+                        androidx.compose.material3.DropdownMenu(countryMenu, { countryMenu = false }, Modifier.freshOkOnly().heightIn(max = 420.dp)) {
                             androidx.compose.material3.DropdownMenuItem(text = { Text("All countries (${all.size})") }, onClick = { pickCountry(null); countryMenu = false })
                             countries.forEach { (code, n) ->
                                 androidx.compose.material3.DropdownMenuItem(

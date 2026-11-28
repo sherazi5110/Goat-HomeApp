@@ -341,7 +341,7 @@ private fun EpisodeCard(api: MainAPI, r: LoadResponse, ep: Playable, libraryVers
                 ep.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp)) }
             }
         }
-        DropdownMenu(menu, onDismissRequest = { menu = false }) {
+        DropdownMenu(menu, onDismissRequest = { menu = false }, modifier = Modifier.freshOkOnly()) {
             if (watched) DropdownMenuItem(text = { Text("Mark as not watched") }, leadingIcon = { Icon(Icons.Filled.Refresh, null) },
                 onClick = { menu = false; Library.markUnwatched(api.name, r.url, listOf(ep.data)) })
             else DropdownMenuItem(text = { Text("Mark as watched") }, leadingIcon = { Icon(Icons.Filled.Check, null) },

@@ -49,6 +49,7 @@ object SettingsPages {
             page.startsWith("repo:") -> repository(a, page.removePrefix("repo:"))
             page == "livetv" -> liveTv(a)
             page == "backup" -> backup(a)
+            page == "buttons" -> buttons(a)
             else -> a.go("main")
         }
     }
@@ -85,16 +86,16 @@ object SettingsPages {
         }
         dialog(a).setTitle(title).apply { message?.let { setMessage(it) } }.setView(box)
             .setPositiveButton(ok) { _, _ -> onOk(fields.map { it.text.toString().trim() }) }
-            .setNegativeButton("Cancel", null).show()
+            .setNegativeButton("Cancel", null).show().also { U.freshOk(it) }
     }
 
     private fun confirm(a: Activity, title: String, message: String?, yes: String, onYes: () -> Unit) {
         dialog(a).setTitle(title).apply { message?.let { setMessage(it) } }
-            .setPositiveButton(yes) { _, _ -> onYes() }.setNegativeButton("Cancel", null).show()
+            .setPositiveButton(yes) { _, _ -> onYes() }.setNegativeButton("Cancel", null).show().also { U.freshOk(it) }
     }
 
     private fun choose(a: Activity, title: String, items: List<String>, onPick: (Int) -> Unit) {
-        dialog(a).setTitle(title).setItems(items.toTypedArray()) { _, i -> onPick(i) }.show()
+        dialog(a).setTitle(title).setItems(items.toTypedArray()) { _, i -> onPick(i) }.show().also { U.freshOk(it) }
     }
 
     /** Android's file picker; some TVs have none. */
@@ -416,6 +417,63 @@ object SettingsPages {
         a.switchItem("Retry without encryption", "When a playlist channel's https address fails, try the same address over plain http. Never for Xtream logins.",
             { LiveTv.retryPlain }, { LiveTv.retryPlain = it }, null)
         a.switchItem("Show adult channel groups", null, { LiveTv.showAdult }, { LiveTv.showAdult = it }, null)
+    }
+
+    // ------------------------------------------------------------------ Remote buttons
+
+    private fun buttons(a: SettingsActivity) {
+        a.header("Remote buttons", "Give a button of your remote a job: open an extension, an app, Live TV or Goat Home, from anywhere. " +
+            "Moving, OK, Back, Home, power and volume keep their own jobs.")
+        val on = DefaultHome.homeButtonOn(a)
+        a.item("Home button helper", if (on) "On: your buttons work everywhere" else "Off: switch it on, the buttons need it",
+            { if (on) "On" else "Off" }, { a.homeButton() }, null)
+        a.section("YOUR BUTTONS")
+        val mapped = RemoteButtons.mapped(a)
+        if (mapped.isEmpty()) a.note("None yet.")
+        mapped.forEach { code ->
+            a.item(RemoteButtons.keyName(code), "Hold OK to remove", { RemoteButtons.describe(a, RemoteButtons.get(a, code)) },
+                { chooseAction(a, code) }, { RemoteButtons.set(a, code, null); a.redraw() })
+        }
+        a.section("ADD")
+        a.item("Add a button", "Then press the button on your remote", null, { captureButton(a) }, null)
+    }
+
+    /** "Press the button now": the next button pressed (not a reserved one) is the one to set. */
+    private fun captureButton(a: SettingsActivity) {
+        val d = dialog(a).setTitle("Press a button on your remote")
+            .setMessage("A colour button, a number, an app button (Netflix, YouTube, Prime Video…) or another one. " +
+                "Buttons that already have a job here are changed from the list.")
+            .setNegativeButton("Cancel", null).create()
+        d.setOnKeyListener { dialog, code, e ->
+            if (e.action != android.view.KeyEvent.ACTION_DOWN || RemoteButtons.reserved(code)) return@setOnKeyListener false
+            dialog.dismiss()
+            chooseAction(a, code)
+            true
+        }
+        d.show()
+    }
+
+    /** What [code] opens: Goat Home, Live TV, an extension or an app. */
+    private fun chooseAction(a: SettingsActivity, code: Int) {
+        val name = RemoteButtons.keyName(code)
+        val kinds = listOf("An extension", "An app", "Live TV", "Goat Home", "Nothing (remove)")
+        choose(a, "$name opens…", kinds) { k ->
+            when (k) {
+                0 -> {
+                    val tiles = CsBridge.tiles()
+                    if (tiles.isEmpty()) { App.toast("No extensions installed yet"); return@choose }
+                    choose(a, "$name opens the extension…", tiles.map { it.apiName }) { i -> RemoteButtons.set(a, code, "ext:" + tiles[i].apiName); a.redraw() }
+                }
+                1 -> {
+                    val apps = Apps.load(a.applicationContext).sortedBy { it.label.lowercase() }
+                    choose(a, "$name opens the app…", apps.map { it.label }) { i -> RemoteButtons.set(a, code, "app:" + apps[i].pkg); a.redraw() }
+                }
+                2 -> { RemoteButtons.set(a, code, "live"); a.redraw() }
+                3 -> { RemoteButtons.set(a, code, "home"); a.redraw() }
+                else -> { RemoteButtons.set(a, code, null); a.redraw() }
+            }
+            if (k in 2..3 && !DefaultHome.homeButtonOn(a)) App.toast("Switch the Home button helper on for your buttons to work")
+        }
     }
 
     // ------------------------------------------------------------------ Updates and backup

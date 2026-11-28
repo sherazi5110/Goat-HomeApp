@@ -154,4 +154,20 @@ final class U {
         if (hour < 17) return "Good afternoon";
         return "Good evening";
     }
+
+    /**
+     * For a dialog opened by holding OK (Stream Goat's fix): the remote keeps sending OK while it's held, and the
+     * dialog got those and the release, which picked its first entry. OK is ignored until a fresh press.
+     */
+    static android.app.Dialog freshOk(android.app.Dialog d) {
+        final boolean[] armed = {false};
+        d.setOnKeyListener((dialog, code, e) -> {
+            boolean ok = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER
+                    || code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER || code == android.view.KeyEvent.KEYCODE_BUTTON_A;
+            if (!ok) return false;
+            if (e.getAction() == android.view.KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) { armed[0] = true; return false; }
+            return !armed[0];
+        });
+        return d;
+    }
 }

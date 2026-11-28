@@ -12,7 +12,7 @@ if not exist "%B%" mkdir "%B%"
 "%ADB%" connect %IP% >nul 2>&1
 "%ADB%" -s %IP% get-state >nul 2>&1 || ( echo Can't reach the device at %IP%. & echo - Is it on and on the same Wi-Fi? & echo - Android 11+ / Google TV ^(Mi Box S 2nd gen, Chromecast^): run pair-device.bat first. & echo - Otherwise run find-projector.bat, then setup-config.bat. & pause & exit /b 1 )
 if not exist GoatHome.apk ( echo Put the new GoatHome.apk next to this file first. & pause & exit /b 1 )
-"%ADB%" -s %IP% install -r -g GoatHome.apk && "%ADB%" -s %IP% shell pm grant com.goat.home android.permission.DUMP >nul 2>&1
+"%ADB%" -s %IP% install -r -g GoatHome.apk && "%ADB%" -s %IP% shell pm grant com.goat.home android.permission.DUMP >nul 2>&1 && "%ADB%" -s %IP% shell pm grant com.goat.home android.permission.WRITE_SECURE_SETTINGS >nul 2>&1
 "%ADB%" -s %IP% shell input keyevent KEYCODE_HOME
 echo Updated.
 pause
