@@ -37,6 +37,8 @@ import com.goat.home.cs.ui.SearchScreen
 class CsActivity : com.lagradost.cloudstream3.MainActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        android.util.Log.i("GoatHome", "screen opened: ${intent?.getStringExtra(EXTRA_SCREEN) ?: "extension"} ${intent?.getStringExtra(EXTRA_API).orEmpty()}" +
+            if (savedInstanceState != null) " (restarted)" else "")
         Palette.load(this)
         CommonActivity.activity = this
         Nav.finish = { finish() }
@@ -59,7 +61,7 @@ class CsActivity : com.lagradost.cloudstream3.MainActivity() {
     override fun onResume() {
         super.onResume()
         // The theme changed in the launcher's settings: redraw in the new colours.
-        if (Palette.load(this)) recreate()
+        if (Palette.load(this)) { android.util.Log.i("GoatHome", "theme changed: restarting the screen"); recreate() }
         CommonActivity.activity = this
         Nav.finish = { finish() }
     }

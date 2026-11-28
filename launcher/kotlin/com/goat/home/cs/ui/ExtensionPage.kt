@@ -113,11 +113,15 @@ fun ExtensionScreen(screen: Screen.Extension) {
     var done by remember(cacheKey, reload) { mutableStateOf(sections.isNotEmpty()) }
     LaunchedEffect(cacheKey, reload) {
         if (sections.isNotEmpty()) return@LaunchedEffect
+        val started = System.currentTimeMillis()
+        android.util.Log.i("GoatHome", "${api.name}: loading its catalogue (${com.goat.home.cs.Catalogs.enabled(api).size} rows)")
         Engine.home(listOf(api)).collect { s ->
             val i = sections.indexOfFirst { it.order > s.order }.let { if (it == -1) sections.size else it }
             sections.add(i, s)
         }
         done = true
+        android.util.Log.i("GoatHome", "${api.name}: catalogue loaded, ${sections.size} rows in ${System.currentTimeMillis() - started} ms" +
+            (Engine.homeErrors[api.name]?.let { " · last error: $it" } ?: ""))
         synchronized(HomeCache.rows) { HomeCache.rows[cacheKey] = sections.toList() }
     }
     var libVersion by remember { mutableIntStateOf(0) }

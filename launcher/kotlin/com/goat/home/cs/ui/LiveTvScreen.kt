@@ -146,7 +146,10 @@ fun LiveTvScreen() {
     var pickingSource by remember { mutableStateOf(false) }
     LaunchedEffect(version, force, sourceId) {
         if (sourceId != null && LiveTv.sources().none { it.id == sourceId && it.enabled }) sourceId = null
+        val started = System.currentTimeMillis()
+        android.util.Log.i("GoatHome", "Live TV: loading channels (${LiveTv.sources().count { it.enabled }} sources on)")
         channels = LiveTv.channels(sourceId, force = force)
+        android.util.Log.i("GoatHome", "Live TV: ${channels?.size ?: 0} channels in ${System.currentTimeMillis() - started} ms")
         force = false
         runCatching { LiveTv.loadGuides() }
         guideVersion++

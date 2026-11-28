@@ -51,6 +51,7 @@ object SettingsPages {
             page == "backup" -> backup(a)
             page == "buttons" -> buttons(a)
             page == "hidden" -> hidden(a)
+            page == "logs" -> logs(a)
             else -> a.go("main")
         }
     }
@@ -425,6 +426,79 @@ object SettingsPages {
         a.switchItem("Retry without encryption", "When a playlist channel's https address fails, try the same address over plain http. Never for Xtream logins.",
             { LiveTv.retryPlain }, { LiveTv.retryPlain = it }, null)
         a.switchItem("Show adult channel groups", null, { LiveTv.showAdult }, { LiveTv.showAdult = it }, null)
+    }
+
+    // ------------------------------------------------------------------ Logs and reports
+
+    private fun logs(a: SettingsActivity) {
+        a.header("Logs and reports", "When something doesn't work, the log shows what Goat Home was doing. Send a report and pass on " +
+            "the link it gives you. Passwords, logins, keys and cookies are taken out first.")
+        a.item("Show the log", "The app's state, its last crashes and what it did recently", null, { withReport(a) { showText(a, "Goat Home log", it) } }, null)
+        a.item("Send a report", "Uploads it and gives you a short link to pass on", null, {
+            confirm(a, "Send a report?", "The report (app version, device, helper, extensions and their errors, Live TV source names, " +
+                "the last crashes and the recent log, with passwords and keys taken out) is uploaded to paste.rs. Anyone with the " +
+                "link can read it.", "Send") {
+                withReport(a) { report ->
+                    App.toast("Sending…")
+                    App.scope.launch {
+                        val result = runCatching { Reports.upload(report) }
+                        withContext(Dispatchers.Main) {
+                            if (a.isFinishing) return@withContext
+                            result.onSuccess { url -> showLink(a, url) }.onFailure { App.toast(it.message ?: it.toString()) }
+                        }
+                    }
+                }
+            }
+        }, null)
+        a.item("Save the report to a file", "In the Download folder, to copy it off with a file manager", null, {
+            withReport(a) { report ->
+                runCatching { Reports.save(a, report) }.onSuccess { App.toast("Saved: $it") }.onFailure { App.toast("Couldn't save it: ${it.message ?: it}") }
+            }
+        }, null)
+        val crashes = listOf("app", "helper").count { Crashes.last(a, it) != null }
+        if (crashes > 0) a.item("Forget the crash records", "$crashes saved", null, {
+            listOf("app", "helper").forEach { File(a.filesDir, "crash-$it.txt").delete() }
+            a.redraw()
+        }, null)
+        a.note("Tip: do the thing that goes wrong first, then come here straight away, so it's in the recent log.")
+    }
+
+    /** Builds the report off the screen (reading the log takes a moment), then hands it over. */
+    private fun withReport(a: SettingsActivity, then: (String) -> Unit) {
+        App.toast("Reading the log…")
+        App.scope.launch {
+            val report = runCatching { Reports.build(a.applicationContext) }.getOrElse { "Couldn't build the report: $it" }
+            withContext(Dispatchers.Main) { if (!a.isFinishing) then(report) }
+        }
+    }
+
+    private fun showText(a: SettingsActivity, title: String, text: String) {
+        val view = android.widget.TextView(a).apply {
+            // The newest lines are what matter: show the end of a very long log.
+            this.text = if (text.length > 120_000) "…\n" + text.takeLast(120_000) else text
+            textSize = 11f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextColor(0xFFE5E5E5.toInt())
+            setPadding(U.s(20f), U.s(8f), U.s(20f), U.s(8f))
+            isFocusable = true
+        }
+        val scroll = android.widget.ScrollView(a).apply { addView(view) }
+        dialog(a).setTitle(title).setView(scroll).setPositiveButton("Close", null).show().also { d ->
+            U.freshOk(d)
+            d.window?.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+            // Start at the newest lines.
+            scroll.post { scroll.fullScroll(android.view.View.FOCUS_DOWN) }
+        }
+    }
+
+    private fun showLink(a: SettingsActivity, url: String) {
+        val view = android.widget.TextView(a).apply {
+            text = url
+            textSize = 28f
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(U.s(24f), U.s(16f), U.s(24f), U.s(8f))
+        }
+        dialog(a).setTitle("Report sent: pass on this link").setView(view).setPositiveButton("Done", null).show().also { U.freshOk(it) }
     }
 
     // ------------------------------------------------------------------ Hidden titles

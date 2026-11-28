@@ -103,6 +103,12 @@ public class SettingsActivity extends Activity {
         item("Updates and backup", "App updates and a backup file", null, () -> go("backup"), null);
         item("Open Live TV", null, null, () -> com.goat.home.cs.CsActivity.openLive(this), null);
 
+        section("HELP");
+        item("Logs and reports", "See what went wrong, and send a report", () -> {
+            int n = (Crashes.last(this, "app") != null ? 1 : 0) + (Crashes.last(this, "helper") != null ? 1 : 0);
+            return n > 0 ? n + " crash" + (n > 1 ? "es" : "") + " saved" : "";
+        }, () -> go("logs"), null);
+
         section("LOOK");
         choice("Screen edge margin", "edge", 64, new int[] {48, 64, 80, 96},
                 new String[] {"Small", "Medium", "Large", "Extra large"});
