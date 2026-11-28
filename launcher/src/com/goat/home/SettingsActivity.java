@@ -156,6 +156,8 @@ public class SettingsActivity extends Activity {
         toggle("Show greeting", null, U.P_GREET, true);
         action("Your name", () -> prefs.getString(U.P_NAME, ""), this::editName);
         action("Show hidden apps again", () -> hiddenCount() + " hidden", this::unhideAll);
+        action("Show hidden tiles again", () -> prefs.getStringSet("svc_hidden", new HashSet<>()).size() + " hidden",
+                () -> prefs.edit().remove("svc_hidden").apply());
         action("Projector settings", () -> "Picture, keystone, 3D, sound", () -> Apps.start(this, new Intent(Settings.ACTION_SETTINGS)));
         action("About", () -> "Version " + version() + "  ·  ad-free home for your XGIMI", null);
     }

@@ -238,6 +238,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
             if (player != null) { player.stop(); configurePlayer(); if (started) player.start(false); }
         } else if (U.P_NAME.equals(key) || U.P_GREET.equals(key)) {
             if (heroKey == null) showGreeting();
+        } else if ("svc_hidden".equals(key)) {
+            fillServices();
         } else if (key.startsWith("cat_") || key.startsWith("hide_") || key.startsWith("pin_")) {
             loadApps();
         }
@@ -1025,59 +1027,201 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     // --- streaming services: your CloudStream extensions, each opened like an app, and Live TV
 
+    /** The tiles' order ("live" and extension names), as moved by the user; others follow in their own order. */
+    private List<String> svcOrder() {
+        String raw = prefs.getString("svc_order", "");
+        List<String> out = new ArrayList<>();
+        for (String k : raw.split("\n")) if (!k.isEmpty()) out.add(k);
+        return out;
+    }
+
+    private java.util.Set<String> svcHidden() {
+        return new java.util.HashSet<>(prefs.getStringSet("svc_hidden", new java.util.HashSet<>()));
+    }
+
+    /** The tile being moved (hold OK → Move), or null. */
+    private String movingKey;
+
     private void fillServices() {
         svcRow.removeAllViews();
-        int th = V.dp(63), tw = V.dp(112);
-        addLiveTile(tw, th);
-        for (final com.goat.home.cs.CsBridge.Tile sv : com.goat.home.cs.CsBridge.tiles()) {
-            final FrameLayout t = new FrameLayout(this);
-            t.setFocusable(true);
-            t.setFocusableInTouchMode(true);
-            t.setLayoutParams(new LinearLayout.LayoutParams(tw, th));
-            V.round(t, 12);
+        final int th = V.dp(63), tw = V.dp(112);
+        java.util.Set<String> hidden = svcHidden();
+        final java.util.Map<String, com.goat.home.cs.CsBridge.Tile> byName = new java.util.LinkedHashMap<>();
+        for (com.goat.home.cs.CsBridge.Tile t : com.goat.home.cs.CsBridge.tiles()) byName.put(t.apiName, t);
+        List<String> keys = new ArrayList<>();
+        for (String k : svcOrder()) if (("live".equals(k) || byName.containsKey(k)) && !keys.contains(k)) keys.add(k);
+        if (!keys.contains("live")) keys.add(0, "live");
+        for (String k : byName.keySet()) if (!keys.contains(k)) keys.add(k);
+        for (final String k : keys) {
+            if (hidden.contains(k)) continue;
+            if ("live".equals(k)) addLiveTile(tw, th);
+            else addExtensionTile(byName.get(k), tw, th);
+        }
+        addExtensionsTile(tw, th);
+    }
+
+    /** Moves the tile [key] one place ([step] −1 / +1) and saves the order. */
+    private void moveTile(String key, int step) {
+        List<String> order = new ArrayList<>();
+        for (int i = 0; i < svcRow.getChildCount(); i++) {
+            Object k = svcRow.getChildAt(i).getTag(R.id.svc_key);
+            if (k != null) order.add((String) k);
+        }
+        int i = order.indexOf(key);
+        int j = i + step;
+        if (i < 0 || j < 0 || j >= order.size()) return;
+        order.set(i, order.get(j));
+        order.set(j, key);
+        // Keep hidden tiles where they were in the saved order (at the end).
+        for (String h : svcHidden()) if (!order.contains(h)) order.add(h);
+        prefs.edit().putString("svc_order", TextUtils.join("\n", order)).apply();
+        fillServices();
+        focusTile(key);
+    }
+
+    private void focusTile(String key) {
+        for (int i = 0; i < svcRow.getChildCount(); i++) {
+            View v = svcRow.getChildAt(i);
+            if (key.equals(v.getTag(R.id.svc_key))) { v.requestFocus(); return; }
+        }
+    }
+
+    /** Hold OK (or long-press) on a tile: move it or hide it. */
+    private void tileMenu(final String key, final String name) {
+        final String[] items = {"Move", "Move to the start", "Move to the end", "Hide from Home"};
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(name)
+                .setItems(items, (d, which) -> {
+                    if (which == 0) {
+                        movingKey = key;
+                        fillServices();
+                        focusTile(key);
+                        Toast.makeText(this, "Use \u2190 \u2192 to move " + name + ", then OK", Toast.LENGTH_LONG).show();
+                    } else if (which == 1 || which == 2) {
+                        for (int n = 0; n < 200; n++) {
+                            int before = indexOfTile(key);
+                            moveTile(key, which == 1 ? -1 : 1);
+                            if (indexOfTile(key) == before) break;
+                        }
+                    } else {
+                        java.util.Set<String> h = svcHidden();
+                        h.add(key);
+                        prefs.edit().putStringSet("svc_hidden", h).apply();
+                        fillServices();
+                        Toast.makeText(this, name + " is hidden. Bring it back in Settings \u2192 Show hidden tiles.", Toast.LENGTH_LONG).show();
+                    }
+                })
+                .show();
+    }
+
+    private int indexOfTile(String key) {
+        for (int i = 0; i < svcRow.getChildCount(); i++) if (key.equals(svcRow.getChildAt(i).getTag(R.id.svc_key))) return i;
+        return -1;
+    }
+
+    /** Focus look, menu (hold OK) and move mode (← → while moving, OK or Back to finish) for a tile. */
+    private void tileBehaviour(final FrameLayout t, final String key, final String name, final View ring, final Runnable onFocus) {
+        t.setTag(R.id.svc_key, key);
+        final boolean moving = key.equals(movingKey);
+        if (moving) {
+            GradientDrawable mg = V.shape(0, 11, 0);
+            mg.setStroke(V.dp(3), V.accent());
+            ring.setBackground(new android.graphics.drawable.InsetDrawable(mg, V.dp(1)));
+            ring.setAlpha(1f);
+        }
+        t.setOnFocusChangeListener((v, has) -> {
+            t.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
+                    .setDuration(170).setInterpolator(new DecelerateInterpolator()).start();
+            if (!moving) ring.animate().alpha(has ? 1f : 0f).setDuration(150).start();
+            if (has) onFocus.run();
+        });
+        t.setOnLongClickListener(v -> { tileMenu(key, name); return true; });
+        t.setOnKeyListener((v, code, e) -> {
+            if (!key.equals(movingKey) || e.getAction() != KeyEvent.ACTION_DOWN) return false;
+            if (code == KeyEvent.KEYCODE_DPAD_LEFT) { moveTile(key, -1); return true; }
+            if (code == KeyEvent.KEYCODE_DPAD_RIGHT) { moveTile(key, 1); return true; }
+            if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_BACK) {
+                movingKey = null;
+                fillServices();
+                focusTile(key);
+                return true;
+            }
+            return code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN;
+        });
+    }
+
+    private View ring(FrameLayout t) {
+        final View ring = new View(this);
+        GradientDrawable rg = V.shape(0, 11, 0);
+        rg.setStroke(V.dp(2), V.TEXT);
+        ring.setBackground(new android.graphics.drawable.InsetDrawable(rg, V.dp(1)));
+        ring.setAlpha(0f);
+        t.addView(ring, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        return ring;
+    }
+
+    /**
+     * An extension's tile: a streaming service's own artwork and colours when the extension is named after one
+     * (Netflix, Prime Video, Disney+ Hotstar…), else its icon on a background in the icon's colour.
+     */
+    private void addExtensionTile(final com.goat.home.cs.CsBridge.Tile sv, int tw, int th) {
+        final FrameLayout t = new FrameLayout(this);
+        t.setFocusable(true);
+        t.setFocusableInTouchMode(true);
+        t.setLayoutParams(new LinearLayout.LayoutParams(tw, th));
+        V.round(t, 12);
+        final Brands.Brand brand = Brands.find(sv.apiName);
+        if (brand != null) {
+            t.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {brand.color, brand.color2}));
+            final TextView word = V.text(this, brand.word != null ? brand.word : sv.apiName, brand.word != null ? 13 : 12, 900, brand.text);
+            word.setGravity(Gravity.CENTER);
+            word.setMaxLines(2);
+            word.setLetterSpacing(brand.word != null && brand.word.equals(brand.word.toUpperCase(Locale.ROOT)) ? 0.06f : 0f);
+            t.addView(word, U.flp(U.MATCH, U.WRAP, Gravity.CENTER, 4, 0, 4, 0));
+            if (brand.cover != null) {
+                final ImageView cover = V.image(this, ImageView.ScaleType.CENTER_CROP);
+                t.addView(cover, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+                Img.load(this, brand.cover, tw, b -> { if (b != null) { cover.setImageBitmap(b); word.setVisibility(View.GONE); } });
+            }
+        } else {
             int hue = 0xFF000000 | (sv.apiName.hashCode() & 0xFFFFFF);
-            t.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                    new int[] {U.mix(hue, 0xFF000000, 0.55f), 0xFF08090C}));
+            t.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {U.mix(hue, 0xFF000000, 0.6f), 0xFF08090C}));
             LinearLayout col = new LinearLayout(this);
             col.setOrientation(LinearLayout.VERTICAL);
             col.setGravity(Gravity.CENTER);
             col.setPadding(V.dp(6), V.dp(4), V.dp(6), V.dp(4));
             final ImageView icon = V.image(this, ImageView.ScaleType.FIT_CENTER);
             icon.setVisibility(View.GONE);
-            col.addView(icon, new LinearLayout.LayoutParams(V.dp(26), V.dp(26)));
+            col.addView(icon, new LinearLayout.LayoutParams(V.dp(30), V.dp(30)));
             final TextView name = V.text(this, sv.apiName, 11.5f, 800, V.TEXT);
             name.setGravity(Gravity.CENTER);
             name.setMaxLines(2);
             name.setEllipsize(TextUtils.TruncateAt.END);
             col.addView(name, lp(U.MATCH, U.WRAP, 0, 3, 0, 0));
             t.addView(col, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-            if (!TextUtils.isEmpty(sv.iconUrl)) Img.load(this, sv.iconUrl, V.dp(26), b -> {
-                if (b != null) { icon.setImageBitmap(b); icon.setVisibility(View.VISIBLE); }
+            if (!TextUtils.isEmpty(sv.iconUrl)) Img.load(this, sv.iconUrl, V.dp(30), b -> {
+                if (b == null) return;
+                icon.setImageBitmap(b);
+                icon.setVisibility(View.VISIBLE);
+                // The tile takes the icon's own colour.
+                U.IO.execute(() -> {
+                    final Integer c = ArtColor.extract(b);
+                    if (c != null) U.MAIN.post(() -> t.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                            new int[] {U.mix(c, 0xFF000000, 0.35f), U.mix(c, 0xFF000000, 0.85f)})));
+                });
             });
-            final View ring = new View(this);
-            GradientDrawable rg = V.shape(0, 11, 0);
-            rg.setStroke(V.dp(2), V.TEXT);
-            ring.setBackground(new android.graphics.drawable.InsetDrawable(rg, V.dp(1)));
-            ring.setAlpha(0f);
-            t.addView(ring, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-            t.setContentDescription(sv.apiName);
-            t.setOnFocusChangeListener((v, has) -> {
-                t.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
-                        .setDuration(170).setInterpolator(new DecelerateInterpolator()).start();
-                ring.animate().alpha(has ? 1f : 0f).setDuration(150).start();
-                if (has) {
-                    String line = TextUtils.isEmpty(sv.types) ? "Catalogue · search · sources" : sv.types;
-                    if (sv.language != null) line += "  ·  " + sv.language.toUpperCase(Locale.ROOT);
-                    setHero("svc:" + sv.apiName, "Extension", sv.apiName, null, line, 0, null, null);
-                }
-            });
-            t.setOnClickListener(v -> com.goat.home.cs.CsActivity.openExtension(this, sv.apiName));
-            addToRow(svcRow, t);
         }
-        addExtensionsTile(tw, th);
+        final View ring = ring(t);
+        t.setContentDescription(sv.apiName);
+        tileBehaviour(t, sv.apiName, sv.apiName, ring, () -> {
+            String line = TextUtils.isEmpty(sv.types) ? "Catalogue · search · sources" : sv.types;
+            if (sv.language != null) line += "  ·  " + sv.language.toUpperCase(Locale.ROOT);
+            setHero("svc:" + sv.apiName, "Extension", sv.apiName, null, line + "  ·  hold OK to move or hide", 0, null, null);
+        });
+        t.setOnClickListener(v -> com.goat.home.cs.CsActivity.openExtension(this, sv.apiName));
+        addToRow(svcRow, t);
     }
 
-    /** The last tile: add repositories and extensions (Settings → Extensions). */
     private void addExtensionsTile(int tw, int th) {
         final FrameLayout t = new FrameLayout(this);
         t.setFocusable(true);
@@ -1127,22 +1271,12 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         np.topMargin = V.dp(2);
         col.addView(name, np);
         t.addView(col, new FrameLayout.LayoutParams(tw, th, Gravity.CENTER));
-        final View ring = new View(this);
-        GradientDrawable rg = V.shape(0, 11, 0);
-        rg.setStroke(V.dp(2), V.TEXT);
-        ring.setBackground(new android.graphics.drawable.InsetDrawable(rg, V.dp(1)));
-        ring.setAlpha(0f);
-        t.addView(ring, new FrameLayout.LayoutParams(-1, -1));
+        final View ring = ring(t);
         t.setContentDescription("Live TV");
-        t.setOnFocusChangeListener((v, has) -> {
-            t.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f)
-                    .setDuration(170).setInterpolator(new DecelerateInterpolator()).start();
-            ring.animate().alpha(has ? 1f : 0f).setDuration(150).start();
-            if (has) {
-                stopGif();
-                setHero("svc:live", "Live TV", "Live TV", null,
-                        "Your playlists' channels, favourites and the TV guide", 0, null, null);
-            }
+        tileBehaviour(t, "live", "Live TV", ring, () -> {
+            stopGif();
+            setHero("svc:live", "Live TV", "Live TV", null,
+                    "Your playlists' channels, favourites and the TV guide", 0, null, null);
         });
         t.setOnClickListener(v -> com.goat.home.cs.CsActivity.openLive(this));
         addToRow(svcRow, t);

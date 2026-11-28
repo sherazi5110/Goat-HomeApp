@@ -104,8 +104,11 @@ class PlayerController(
         .takeIf { it >= 0 }?.let { playables.getOrNull(it + 1) }
 
     val player: ExoPlayer = run {
-        val load = DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 60_000, 1_500, 3_000)
-            .setTargetBufferBytes((if (lowMemory()) 48 else 128) * 1024 * 1024).setPrioritizeTimeOverSizeThresholds(false).build()
+        val ahead = (Settings.bufferAheadSec * 1000).coerceAtLeast(15_000)
+        val startMs = Settings.startBufferMs.coerceIn(500, 20_000)
+        val memMb = Settings.bufferMemoryMb.takeIf { it > 0 } ?: if (lowMemory()) 48 else 128
+        val load = DefaultLoadControl.Builder().setBufferDurationsMs(minOf(15_000, ahead), ahead, startMs, maxOf(startMs, 2_000))
+            .setTargetBufferBytes(memMb * 1024 * 1024).setPrioritizeTimeOverSizeThresholds(false).build()
         ExoPlayer.Builder(appContext, WithFfmpegAudio(appContext).setEnableDecoderFallback(true)).setLoadControl(load).build().apply {
             addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
@@ -123,6 +126,8 @@ class PlayerController(
                     android.util.Log.w("player", "ExoPlayer: ${e.errorCodeName}: ${e.message}", e)
                     failover("${e.errorCodeName}: ${e.message}")
                 }
+                override fun onTracksChanged(tracks: Tracks) { pickSubtitleLanguage() }
+                override fun onAudioSessionIdChanged(audioSessionId: Int) { applyVolume() }
                 override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
                     measured = if (videoSize.width > 0) "${videoSize.width}×${videoSize.height}" else null
                 }
@@ -154,6 +159,7 @@ class PlayerController(
         current?.takeIf { !isLive }?.let { LastSource.remember(api.name, response.url, it) }
         started = true; error = null
         channelKey?.let { LiveTv.markWorking(it) }
+        pickSubtitleLanguage()
     }
 
     private suspend fun findSources() {
@@ -232,6 +238,8 @@ class PlayerController(
         player.setMediaSource(DefaultMediaSourceFactory(factory).createMediaSource(item), position)
         player.prepare()
         player.playWhenReady = true
+        player.setPlaybackSpeed(speed)
+        applyVolume()
     }
 
     /** A source failed: the next one not tried yet, else say so. */
@@ -255,6 +263,80 @@ class PlayerController(
     }
 
     fun togglePause() { if (player.isPlaying) player.pause() else player.play() }
+    fun pause() = player.pause()
+    fun resume() = player.play()
+
+    /** Fit, Fill or Stretch (Settings → Player keeps the last one). */
+    var zoom by mutableStateOf(Settings.playerZoom)
+        private set
+    fun cycleZoom() {
+        zoom = when (zoom) { "FIT" -> "FILL"; "FILL" -> "STRETCH"; else -> "FIT" }
+        Settings.playerZoom = zoom
+    }
+    val zoomLabel: String get() = when (zoom) { "FILL" -> "Fill"; "STRETCH" -> "Stretch"; else -> "Fit" }
+
+    var speed by mutableStateOf(1f)
+        private set
+    fun setRate(r: Float) { speed = r; player.setPlaybackSpeed(r) }
+
+    /** Volume in percent: above 100 boosts quiet streams (Android's loudness enhancer). */
+    var boost by mutableStateOf(Settings.volumeBoost)
+        private set
+    private var loudness: android.media.audiofx.LoudnessEnhancer? = null
+    private var loudnessSession = C.AUDIO_SESSION_ID_UNSET
+    fun changeBoost(v: Int) { boost = v; Settings.volumeBoost = v; applyVolume() }
+    private fun applyVolume() {
+        player.volume = (boost / 100f).coerceAtMost(1f)
+        val gainMb = (boost - 100).coerceAtLeast(0) * 12
+        runCatching {
+            if (gainMb == 0) { loudness?.enabled = false; return }
+            val session = player.audioSessionId.takeIf { it != C.AUDIO_SESSION_ID_UNSET } ?: return
+            if (loudness != null && loudnessSession != session) { loudness?.release(); loudness = null }
+            val l = loudness ?: android.media.audiofx.LoudnessEnhancer(session).also { loudness = it; loudnessSession = session }
+            l.setTargetGain(gainMb); l.enabled = true
+        }
+    }
+
+    /** The source after the current one (the loading screen's "Next source"). */
+    fun nextSource() {
+        val list = ranked()
+        val i = list.indexOfFirst { it.url == current?.url }
+        (list.drop(i + 1).firstOrNull { it.url !in tried } ?: list.getOrNull(i + 1))?.let { play(it) }
+    }
+
+    /** Where the next-episode countdown starts: 20 s before the end. */
+    fun countdownStart(): Long? = if (isLive || next == null || length <= 0) null else (length - 20_000).coerceAtLeast(0)
+
+    /** The video qualities in this source (an HLS/DASH stream with several), and the one pinned (-1 = automatic). */
+    fun qualities(): List<TrackInfo> = tracksOf(C.TRACK_TYPE_VIDEO).map { (g, i) ->
+        val f = g.getTrackFormat(i)
+        TrackInfo(idOf(g, i), listOfNotNull(f.height.takeIf { it > 0 }?.let { if (it >= 2160) "4K" else "${it}p" },
+            f.bitrate.takeIf { it > 0 }?.let { "${it / 1000} kbps" }).joinToString(" · ").ifBlank { "Track ${i + 1}" })
+    }.sortedByDescending { it.name.substringBefore('p').toIntOrNull() ?: 0 }
+    var quality by mutableStateOf(-1)
+        private set
+    fun pickQuality(id: Int) {
+        quality = id
+        if (id < 0) player.trackSelectionParameters = player.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO).build()
+        else select(C.TRACK_TYPE_VIDEO, id)
+    }
+    val qualityLabel: String get() = qualities().firstOrNull { it.id == quality }?.name?.substringBefore(" ·") ?: "Auto"
+
+    /** Settings → Player → Subtitle languages: the first matching subtitle is turned on by itself, once. */
+    private var subtitlePicked = false
+    private fun pickSubtitleLanguage() {
+        if (subtitlePicked || selectedSubtitle != null) return
+        val wanted = Settings.subtitleLanguage.split(',').map { it.trim().lowercase() }.filter { it.isNotBlank() }
+        if (wanted.isEmpty()) { subtitlePicked = true; return }
+        fun matches(text: String?) = text != null && wanted.any { w ->
+            val t = text.lowercase()
+            t == w || t.startsWith(w) || java.util.Locale.forLanguageTag(t).getDisplayLanguage(java.util.Locale.ENGLISH).lowercase().startsWith(w)
+        }
+        tracksOf(C.TRACK_TYPE_TEXT).firstOrNull { (g, i) -> g.getTrackFormat(i).let { matches(it.language) || matches(it.label) } }?.let { (g, i) ->
+            subtitlePicked = true; setSubtitle(idOf(g, i)); return
+        }
+        if (started) subtitles.firstOrNull { matches(it.lang) }?.let { subtitlePicked = true; addSubtitle(it) }
+    }
     fun seekBy(ms: Long) {
         if (isLive) return
         val to = (player.currentPosition + ms).coerceIn(0, if (length > 0) length else Long.MAX_VALUE)
@@ -305,7 +387,7 @@ class PlayerController(
 
     // ---- progress
 
-    private fun save(finished: Boolean = false) {
+    fun save(finished: Boolean = false) {
         if (isLive || !started) return
         val dur = (if (length > 0) length else player.duration).takeIf { it != C.TIME_UNSET && it > 0 } ?: return
         val pos = if (finished) dur else player.currentPosition
@@ -317,6 +399,7 @@ class PlayerController(
     fun release() {
         if (released) return
         save()
+        runCatching { loudness?.release() }
         released = true
         main.removeCallbacksAndMessages(null)
         scope.cancel()

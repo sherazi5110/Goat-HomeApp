@@ -235,6 +235,43 @@ object SettingsPages {
                 Settings.audioLanguage = t; a.redraw()
             }
         }, null)
+        a.switchItem("Play the next episode by itself", "A 10-second countdown near the end; Back cancels it",
+            { Settings.autoPlayNext }, { Settings.autoPlayNext = it }, null)
+        a.item("Subtitle languages", "Subtitles in these languages turn on by themselves (e.g. English, en)", { Settings.subtitleLanguage.ifEmpty { "Off" } }, {
+            ask(a, "Subtitle languages", null, listOf(field(a, "e.g. English, Hindi", Settings.subtitleLanguage)), "Save") { (t) ->
+                Settings.subtitleLanguage = t; a.redraw()
+            }
+        }, null)
+        fun <T> cycle(list: List<Pair<T, String>>, now: T): T = list[(list.indexOfFirst { it.first == now } + 1) % list.size].first
+        fun <T> label(list: List<Pair<T, String>>, now: T) = list.firstOrNull { it.first == now }?.second ?: list.first().second
+        val zooms = listOf("FIT" to "Fit", "FILL" to "Fill", "STRETCH" to "Stretch")
+        a.item("Zoom", "How the picture fills the screen (also on the player's Zoom button)", { label(zooms, Settings.playerZoom) },
+            { Settings.playerZoom = cycle(zooms, Settings.playerZoom) }, null)
+        val boosts = listOf(100 to "Normal", 125 to "125%", 150 to "150%", 175 to "175%", 200 to "200%")
+        a.item("Volume boost", "Louder than the device's maximum, for quiet streams", { label(boosts, Settings.volumeBoost) },
+            { Settings.volumeBoost = cycle(boosts, Settings.volumeBoost) }, null)
+
+        a.section("BUFFERING")
+        val aheads = listOf(30 to "30 seconds", 60 to "1 minute", 120 to "2 minutes", 300 to "5 minutes")
+        a.item("Load ahead", "More is smoother on a slow connection but uses more memory", { label(aheads, Settings.bufferAheadSec) },
+            { Settings.bufferAheadSec = cycle(aheads, Settings.bufferAheadSec) }, null)
+        val mems = listOf(0 to "Automatic", 64 to "64 MB", 128 to "128 MB", 256 to "256 MB")
+        a.item("Buffer memory", null, { label(mems, Settings.bufferMemoryMb) }, { Settings.bufferMemoryMb = cycle(mems, Settings.bufferMemoryMb) }, null)
+        val starts = listOf(1000 to "1 second", 1500 to "1.5 seconds", 3000 to "3 seconds", 5000 to "5 seconds")
+        a.item("Start after", "How much is loaded before the picture starts", { label(starts, Settings.startBufferMs) },
+            { Settings.startBufferMs = cycle(starts, Settings.startBufferMs) }, null)
+
+        a.section("SUBTITLE STYLE")
+        val st = com.goat.home.cs.player.SubtitleStyle
+        a.item("Size", null, { st.label(st.sizes, Settings.subtitleSize) }, { Settings.subtitleSize = cycle(st.sizes, Settings.subtitleSize) }, null)
+        a.item("Colour", null, { st.label(st.colors, Settings.subtitleColor) }, { Settings.subtitleColor = cycle(st.colors, Settings.subtitleColor) }, null)
+        a.item("Font", null, { st.label(st.fonts, Settings.subtitleFont) }, { Settings.subtitleFont = cycle(st.fonts, Settings.subtitleFont) }, null)
+        a.switchItem("Bold", null, { Settings.subtitleBold }, { Settings.subtitleBold = it }, null)
+        a.item("Edge", null, { st.label(st.edges, Settings.subtitleEdge) }, { Settings.subtitleEdge = cycle(st.edges, Settings.subtitleEdge) }, null)
+        a.switchItem("Background box", null, { Settings.subtitleBackground }, { Settings.subtitleBackground = it }, null)
+        a.item("Background darkness", null, { label(st.opacities, Settings.subtitleBackgroundOpacity) },
+            { Settings.subtitleBackgroundOpacity = cycle(st.opacities, Settings.subtitleBackgroundOpacity) }, null)
+        a.item("Position", null, { label(st.heights, Settings.subtitleHeight) }, { Settings.subtitleHeight = cycle(st.heights, Settings.subtitleHeight) }, null)
     }
 
     private fun repository(a: SettingsActivity, url: String) {

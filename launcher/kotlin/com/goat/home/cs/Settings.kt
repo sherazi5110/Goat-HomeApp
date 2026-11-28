@@ -42,4 +42,69 @@ object Settings {
     var liveCountry: String?
         get() = prefs.getString("live_country", null)
         set(v) { prefs.edit().putString("live_country", v).apply() }
+
+    // ---- player (Stream Goat's player settings)
+
+    private fun str(key: String, def: String) = prefs.getString(key, def) ?: def
+
+    /** Play the next episode by itself at the end (with a 10-second countdown). */
+    var autoPlayNext: Boolean
+        get() = bool("auto_play_next", true)
+        set(v) { prefs.edit().putBoolean("auto_play_next", v).apply() }
+
+    /** Subtitles in these languages are turned on by themselves ("en", "English, Hindi"; empty = off). */
+    var subtitleLanguage: String
+        get() = str("subtitle_language", "")
+        set(v) { prefs.edit().putString("subtitle_language", v).apply() }
+
+    /** FIT, FILL or STRETCH. */
+    var playerZoom: String
+        get() = str("player_zoom", "FIT")
+        set(v) { prefs.edit().putString("player_zoom", v).apply() }
+
+    /** Volume in percent; above 100 makes quiet streams louder. */
+    var volumeBoost: Int
+        get() = int("volume_boost", 100)
+        set(v) { prefs.edit().putInt("volume_boost", v).apply() }
+
+    /** How far ahead the player loads (seconds). */
+    var bufferAheadSec: Int
+        get() = int("buffer_ahead", 60)
+        set(v) { prefs.edit().putInt("buffer_ahead", v).apply() }
+
+    /** Memory for the buffer (MB; 0 = automatic). */
+    var bufferMemoryMb: Int
+        get() = int("buffer_memory", 0)
+        set(v) { prefs.edit().putInt("buffer_memory", v).apply() }
+
+    /** How much must be loaded before the picture starts (ms). */
+    var startBufferMs: Int
+        get() = int("start_buffer", 1500)
+        set(v) { prefs.edit().putInt("start_buffer", v).apply() }
+
+    // ---- subtitle style
+    var subtitleSize: String
+        get() = str("sub_size", "NORMAL")
+        set(v) { prefs.edit().putString("sub_size", v).apply() }
+    var subtitleColor: String
+        get() = str("sub_color", "#ffffff")
+        set(v) { prefs.edit().putString("sub_color", v).apply() }
+    var subtitleEdge: String
+        get() = str("sub_edge", "OUTLINE")
+        set(v) { prefs.edit().putString("sub_edge", v).apply() }
+    var subtitleBackground: Boolean
+        get() = bool("sub_background", false)
+        set(v) { prefs.edit().putBoolean("sub_background", v).apply() }
+    var subtitleBackgroundOpacity: Int
+        get() = int("sub_background_opacity", 60)
+        set(v) { prefs.edit().putInt("sub_background_opacity", v).apply() }
+    var subtitleHeight: Int
+        get() = int("sub_height", 0)
+        set(v) { prefs.edit().putInt("sub_height", v).apply() }
+    var subtitleBold: Boolean
+        get() = bool("sub_bold", false)
+        set(v) { prefs.edit().putBoolean("sub_bold", v).apply() }
+    var subtitleFont: String
+        get() = str("sub_font", "DEFAULT")
+        set(v) { prefs.edit().putString("sub_font", v).apply() }
 }

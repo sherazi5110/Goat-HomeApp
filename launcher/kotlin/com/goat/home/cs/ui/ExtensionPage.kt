@@ -25,6 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
@@ -45,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -118,17 +121,22 @@ fun ExtensionScreen(screen: Screen.Extension) {
     val resume = remember(libVersion, api, profile) { Library.continueWatching(api.name) }
     val myList = remember(libVersion, api, profile) { Library.bookmarks(api.name) }
 
-    var focused by remember(cacheKey) { mutableStateOf<SearchResponse?>(null) }
-    val hero = focused ?: sections.firstOrNull()?.list?.list?.firstOrNull()
+    // The banner: 10 random titles from the extension's rows, picked once the rows have come in.
+    val picks = remember(cacheKey, reload, sections.size >= 2 || done) {
+        sections.flatMap { it.list.list }.distinctBy { it.url }.shuffled().take(10)
+    }
     val heroFocus = remember { FocusRequester() }
-    LaunchedEffect(hero != null) { if (hero != null) runCatching { delay(60); heroFocus.requestFocus() } }
+    LaunchedEffect(picks.isNotEmpty()) { if (picks.isNotEmpty()) runCatching { delay(80); heroFocus.requestFocus() } }
 
     Box(Modifier.fillMaxSize()) {
-        Backdrop(api, if (tab == Tab.HOME) hero else null)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
-            item(key = "nav") { NavRow(api, tab, profile, onTab = { tab = it }) }
+            item(key = "top") {
+                if (tab == Tab.HOME && picks.isNotEmpty()) Box(Modifier.fillMaxWidth()) {
+                    Banner(api, picks, heroFocus)
+                    NavRow(api, tab, profile, onTab = { tab = it })
+                } else NavRow(api, tab, profile, onTab = { tab = it })
+            }
             if (tab == Tab.HOME) {
-                item(key = "hero") { HeroInfo(api, hero, heroFocus) }
                 if (resume.isNotEmpty()) item(key = "resume") {
                     Column(Modifier.padding(top = 6.dp)) {
                         RowTitle("Continue watching · ${profile.name}")
@@ -143,7 +151,7 @@ fun ExtensionScreen(screen: Screen.Extension) {
                         RowTitle(s.list.name, "View all") { Nav.open(Screen.Catalog(api.name, s.section.name)) }
                         LazyRow(Modifier.stopAtRowEnd(), contentPadding = PaddingValues(horizontal = 48.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             uniqueItems(s.list.list, key = { it.url }) { item ->
-                                PosterCard(item, if (horizontal) 220.dp else 120.dp, landscape = horizontal, onFocus = { focused = item }) { openTitle(item) }
+                                PosterCard(item, if (horizontal) 220.dp else 120.dp, landscape = horizontal) { openTitle(item) }
                             }
                         }
                     }
@@ -296,41 +304,82 @@ private fun NavPill(label: String, icon: androidx.compose.ui.graphics.vector.Ima
     }
 }
 
-/** The selected title's details, loaded once the selection rests. */
+/**
+ * The banner: 10 random titles of the extension, one after another every 7 seconds, edge to edge with square
+ * corners. Move it yourself with the ‹ › buttons (remote, mouse or touch), by swiping, or with ← → on the arrows;
+ * after a manual move it waits a little longer before moving on.
+ */
+@Composable
+private fun Banner(api: MainAPI, picks: List<SearchResponse>, focus: FocusRequester) {
+    val scope = rememberCoroutineScope()
+    val n = picks.size
+    // A long strip that wraps around, starting in its middle.
+    val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = n * 500) { n * 1000 }
+    var touched by remember { mutableIntStateOf(0) }
+    LaunchedEffect(pager, touched) {
+        delay(if (touched > 0) 12_000 else 7_000)
+        while (true) {
+            if (!pager.isScrollInProgress) pager.animateScrollToPage(pager.currentPage + 1, animationSpec = androidx.compose.animation.core.tween(900))
+            delay(7_000)
+        }
+    }
+    // A swipe (touch or mouse drag) counts as moving it yourself.
+    val dragged by pager.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(dragged) { if (dragged) touched++ }
+    fun go(step: Int) { touched++; scope.launch { pager.animateScrollToPage(pager.currentPage + step, animationSpec = androidx.compose.animation.core.tween(500)) } }
+
+    Box(Modifier.fillMaxWidth().height(430.dp)) {
+        androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { page ->
+            BannerPage(api, picks[page % n], if (page == pager.currentPage) focus else null, onPrev = { go(-1) }, onNext = { go(1) })
+        }
+        // ‹ › for the remote, a mouse and touch.
+        BannerArrow(false, Modifier.align(Alignment.CenterStart).padding(start = 8.dp)) { go(-1) }
+        BannerArrow(true, Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) { go(1) }
+        // Which of the 10 is showing.
+        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(n) { i ->
+                val on = i == pager.currentPage % n
+                Box(Modifier.size(width = if (on) 22.dp else 8.dp, height = 4.dp).background(if (on) Palette.accent else Color.White.copy(alpha = 0.35f)))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BannerArrow(next: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.size(46.dp).card(androidx.compose.ui.graphics.RectangleShape, focusScale = 1.08f, onClick = onClick)
+        .background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+        Icon(if (next) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+            if (next) "Next" else "Previous", tint = Color.White, modifier = Modifier.size(30.dp))
+    }
+}
+
+/** The selected title's details, loaded when its banner page shows. */
 @Composable
 private fun rememberDetails(api: MainAPI, item: SearchResponse?): LoadResponse? {
     val details by produceState<LoadResponse?>(null, item?.url) {
         value = item?.let { Titles.cached(api, it.url) }
         if (value == null && item != null) {
-            delay(600)
+            delay(300)
             value = runCatching { Titles.load(api, item.url) }.getOrNull()
         }
     }
     return details
 }
 
-/** The artwork behind the top of the page, fading into the page on the left and at the bottom. */
+/** One banner page: the backdrop, genres, title, year | cast | seasons, the plot, Stream now and All episodes, the age rating. */
 @Composable
-private fun Backdrop(api: MainAPI, item: SearchResponse?) {
+private fun BannerPage(api: MainAPI, item: SearchResponse, focus: FocusRequester?, onPrev: () -> Unit, onNext: () -> Unit) {
+    val scope = rememberCoroutineScope()
     val details = rememberDetails(api, item)
-    Box(Modifier.fillMaxWidth().height(520.dp)) {
-        NetImage(details?.backgroundPosterUrl ?: details?.posterUrl ?: item?.posterUrl, Modifier.fillMaxSize(),
-            details?.posterHeaders ?: item?.posterHeaders, placeholder = false, alignment = Alignment.TopEnd)
+    Box(Modifier.fillMaxSize()) {
+        NetImage(details?.backgroundPosterUrl ?: details?.posterUrl ?: item.posterUrl, Modifier.fillMaxSize(),
+            details?.posterHeaders ?: item.posterHeaders, placeholder = false, alignment = Alignment.TopEnd)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(
             0f to Palette.background, 0.35f to Palette.background.copy(alpha = 0.78f), 0.65f to Palette.background.copy(alpha = 0.15f), 1f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = 0.55f), 0.18f to Color.Transparent, 0.7f to Color.Transparent, 1f to Palette.background)))
-    }
-}
-
-/** Genres, the title, year | director | seasons, the plot, Stream now and All episodes, and the age rating. */
-@Composable
-private fun HeroInfo(api: MainAPI, item: SearchResponse?, focus: FocusRequester) {
-    val scope = rememberCoroutineScope()
-    val details = rememberDetails(api, item)
-    Box(Modifier.fillMaxWidth().heightIn(min = 300.dp)) {
-        if (item == null) return@Box
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 48.dp, top = 30.dp, bottom = 18.dp).widthIn(max = 620.dp)) {
+            0f to Color.Black.copy(alpha = 0.6f), 0.2f to Color.Transparent, 0.75f to Color.Transparent, 1f to Palette.background)))
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 72.dp, bottom = 34.dp).widthIn(max = 640.dp)) {
             details?.tags?.takeIf { it.isNotEmpty() }?.let { tags ->
                 Text(tags.take(3).joinToString("  |  ").uppercase(), style = MaterialTheme.typography.labelLarge, letterSpacing = 1.sp, maxLines = 1)
             }
@@ -355,7 +404,7 @@ private fun HeroInfo(api: MainAPI, item: SearchResponse?, focus: FocusRequester)
                     modifier = Modifier.padding(top = 10.dp))
             }
             Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                HeroButton("STREAM NOW", Icons.Filled.PlayArrow, filled = true, modifier = Modifier.focusRequester(focus)) {
+                HeroButton("STREAM NOW", Icons.Filled.PlayArrow, filled = true, modifier = if (focus != null) Modifier.focusRequester(focus) else Modifier) {
                     scope.launch {
                         val r = details ?: runCatching { Titles.load(api, item.url) }.getOrNull()
                         val target = r?.let { Playback.resumeTarget(api, it) }
@@ -367,9 +416,9 @@ private fun HeroInfo(api: MainAPI, item: SearchResponse?, focus: FocusRequester)
             }
         }
         details?.contentRating?.takeIf { it.isNotBlank() }?.let { rating ->
-            Row(Modifier.align(Alignment.BottomEnd).padding(bottom = 24.dp).background(Color.Black.copy(alpha = 0.45f)), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.align(Alignment.BottomEnd).padding(bottom = 40.dp).background(Color.Black.copy(alpha = 0.45f)), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(5.dp).height(40.dp).background(Palette.accent))
-                Text(rating, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, end = 40.dp))
+                Text(rating, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, end = 64.dp))
             }
         }
     }
@@ -377,7 +426,7 @@ private fun HeroInfo(api: MainAPI, item: SearchResponse?, focus: FocusRequester)
 
 @Composable
 private fun HeroButton(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, filled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(4.dp)
+    val shape = androidx.compose.ui.graphics.RectangleShape
     Row(modifier.card(shape, focusScale = 1.05f, onClick = onClick)
         .then(if (filled) Modifier.background(Palette.accent, shape) else Modifier.border(1.5.dp, Color.White, shape))
         .padding(horizontal = 20.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {

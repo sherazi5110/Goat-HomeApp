@@ -19,12 +19,12 @@ Built on an XGIMI Horizon S Max (Android TV 11, 1.7 GB RAM). It should work on a
 **Goat Home App** (`launcher/`): the home screen app.
 - **No ads or promoted rows.** It opens on what you were watching, with a big artwork backdrop.
 - **Continue watching**: whatever you started in an extension, with time left and "done by 10:32 PM". Selecting it opens the title and resumes where you stopped, with the source that played last time.
-- **Streaming services** row: **Live TV**, then one tile per installed CloudStream extension, then **+ Extensions**. An extension opens like an app:
-  - a banner with the selected title, then the extension's catalogue rows ("See all" pages through a whole row);
+- **Streaming services** row: **Live TV**, then one tile per installed CloudStream extension, then **+ Extensions**. Extensions named after a service (Netflix, Prime Video, Disney+, Hotstar, HBO Max…) get that service's tile art and colours; others show their icon on a background in its colour. **Hold OK on a tile** to move it (← →, then OK) or hide it. An extension opens like an app:
+  - a banner that moves through 10 random titles of the extension (‹ › on the remote, swipe, or mouse), then its catalogue rows ("View all" pages through a whole row);
   - **Search** inside that extension only;
   - **Edit catalogue**: show, hide and reorder its rows;
   - the **title page** (from Stream Goat): artwork, plot, cast, seasons and episodes, Resume / Play, **Sources** (every source's full name, a search box and language/quality chips), Trailer, Mark as watched, My list.
-- **Player: ExoPlayer** (Media3, what the official CloudStream app uses), with FFmpeg audio for Dolby/DTS sound. It starts the source that played last time, else the best one once the search ends ("Play now" starts early), and moves on to the next source when one fails. ← → jump 10 s, OK pauses, ↑ ↓ show Sources, Subtitles, Audio and Next episode.
+- **Player: ExoPlayer** (Media3, what the official CloudStream app uses, with Stream Goat's controls), with FFmpeg audio for Dolby/DTS sound. It starts the source that played last time, else the best one once the search ends ("Play now" starts early), and moves on to the next source when one fails. Remote: ← → jump 10 s, OK pauses, ↑ ↓ show the controls. Touch: tap for the controls, double-tap a side ±10 s, swipe for brightness (left) and volume (right), pinch to zoom, lock. Sources, subtitles (and their style), audio tracks and volume boost, quality, speed, zoom, next-episode countdown.
 - **📺 Live TV** (from Stream Goat): M3U playlists (with an XMLTV guide) and Xtream Codes logins. Channel grid with now/next, country and group filters, favourites, recently watched, a TV guide grid, a channel check that hides dead links, and backups from your other lists when a channel fails. CH+/CH− (or ↑ ↓) change channel. New installs start with the public iptv-org and Free-TV lists.
 - **Your apps** row (YouTube, Prime Video, JioHotstar…) plus All apps.
 - **Top bar:** free memory, with per-app memory and a "free up" button. Also ads blocked today (NextDNS), clock and weather.
@@ -97,6 +97,7 @@ Not affiliated with XGIMI, Google, CloudStream or any streaming service. Goat Ho
 
 ## Troubleshooting
 
+- **Coming from the old Horizon Home?** Goat Home App is a new app (`com.goat.home`, its own signing key): install it, make it the home screen with `use-goat-home.bat`, then remove the old one with `adb uninstall com.horizon.home`.
 - **`'Projector' is not recognized…` / `syntax is incorrect` / `Can't reach the projector at .`** — your `config.bat` lost its formatting (usually from editing it in a chat or a word processor). Delete it and run `setup-config.bat`.
 - **Mi Box S 2nd gen / Chromecast with Google TV / other Android 11+ devices** — turn on Developer options (Settings → System → About → click *Android TV OS build* 7 times), then Developer options → *Wireless debugging* → on, and run `pair-device.bat`. The port can change after a restart; just run it again.
 - **"Unauthorized"** — accept the *Allow debugging* prompt on the TV (tick *Always allow*).
