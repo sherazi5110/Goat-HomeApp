@@ -11,7 +11,6 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
-import android.graphics.drawable.AnimatedImageDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.media.tv.TvContract;
@@ -100,8 +99,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private boolean ambient, started, coldStart = true, swallowUp, receiversOn;
     private long lastInput = System.currentTimeMillis();
     private ConnectivityManager.NetworkCallback netCb;
-    private View gifHost;
-    private AnimatedImageDrawable gifPlaying;
 
     private final Runnable idleTick = new Runnable() {
         @Override public void run() {
@@ -173,7 +170,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         started = false;
         if (player != null) player.stop();
         if (wall != null) wall.pause();
-        stopGif();
         U.MAIN.removeCallbacks(idleTick);
         U.MAIN.removeCallbacks(memTick);
         U.MAIN.removeCallbacks(resumeWall);
@@ -187,7 +183,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         if (level >= TRIM_MEMORY_UI_HIDDEN) {
             // Home is out of sight (a film is playing): hand back cached pictures and animations.
             Img.clear();
-            stopGif();
         }
     }
 
@@ -847,52 +842,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         }
     }
 
-    /** Shows the logo [url] on tile [t] in place of its name (and icon). */
-    private void tileLogo(final FrameLayout t, String url, int tw) {
-        Img.load(this, url, tw, b -> {
-            if (b == null) return;
-            ImageView iv = V.image(this, ImageView.ScaleType.FIT_CENTER);
-            iv.setImageBitmap(b);
-            iv.setPadding(V.dp(12), V.dp(9), V.dp(12), V.dp(9));
-            for (int i = 0; i < t.getChildCount(); i++) {
-                View c = t.getChildAt(i);
-                if (c instanceof TextView || c instanceof LinearLayout) c.setVisibility(View.GONE);
-            }
-            t.addView(iv, 0, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
-        });
-    }
 
-    /** The logo [url] in the hero (in place of the title) for the hero shown now ([key]). */
-    private void heroLogo(final Object key, String url) {
-        if (TextUtils.isEmpty(url) || key == null || !key.equals(heroKey)) return;
-        final int token = heroToken;
-        Img.load(this, url, V.dp(420), bm -> {
-            if (token != heroToken || bm == null) return;
-            heroLogo.setImageBitmap(bm);
-            heroLogo.setVisibility(View.VISIBLE);
-            heroTitle.setVisibility(View.GONE);
-        });
-    }
 
-    /** A banner drawn from a logo: the logo large on the right, on a glow of its own colour fading to black. */
-    private void wallLogo(final Object key, String url) {
-        if (TextUtils.isEmpty(url) || key == null || !key.equals(heroKey)) return;
-        final int token = heroToken;
-        Img.load(this, url, 900, logo -> {
-            if (token != heroToken || logo == null) return;
-            U.IO.execute(() -> {
-                final android.graphics.Bitmap bm = logoBanner(logo);
-                U.MAIN.post(() -> {
-                    if (token != heroToken) return;
-                    if (wall != null) { wall.show(bm); if (root.getBackground() != null) root.setBackground(null); }
-                    if (artMode() && prefs.getBoolean("art_colours", true)) {
-                        final Integer c = ArtColor.extract(logo);
-                        U.MAIN.postDelayed(() -> { if (token == heroToken) setAccent(c); }, 750);
-                    }
-                });
-            });
-        });
-    }
 
     static android.graphics.Bitmap logoBanner(android.graphics.Bitmap logo) {
         final int w = WALL_W, h = WALL_W * 9 / 16;
@@ -914,24 +865,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         return out;
     }
 
-    /** Puts [art] on the backdrop for the hero shown now ([key]), when it arrives after the hero (an extension's banner). */
-    private void wallArt(final Object key, String art) {
-        if (TextUtils.isEmpty(art) || key == null || !key.equals(heroKey)) return;
-        final int token = heroToken;
-        Img.load(this, art, WALL_W, bm -> {
-            if (token != heroToken || bm == null) return;
-            if (wall != null) {
-                wall.show(bm);
-                if (root.getBackground() != null) root.setBackground(null);
-            }
-            if (artMode() && prefs.getBoolean("art_colours", true)) {
-                U.IO.execute(() -> {
-                    final Integer c = ArtColor.extract(bm);
-                    U.MAIN.postDelayed(() -> { if (token == heroToken) setAccent(c); }, 750);
-                });
-            }
-        });
-    }
 
     private void setAccent(Integer raw) {
         V.artAccent = raw == null ? null : ArtColor.asAccent(raw);
@@ -1206,8 +1139,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     /** Hold OK (or long-press) on a tile: move it or hide it. */
     private void tileMenu(final String key, final String name) {
-        final String[] items = {"Move", "Move to the start", "Move to the end", "Hide from Home",
-                "Set banner image\u2026", "Set logo\u2026", "Use the default banner and logo"};
+        final String[] items = {"Move", "Move to the start", "Move to the end", "Hide from Home"};
         U.freshOk(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(name)
                 .setItems(items, (d, which) -> {
@@ -1222,16 +1154,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                             moveTile(key, which == 1 ? -1 : 1);
                             if (indexOfTile(key) == before) break;
                         }
-                    } else if (which == 4 || which == 5) {
-                        askUrl(which == 4 ? "Banner image for " + name : "Logo for " + name,
-                                which == 4 ? "A wide picture (JPG, PNG or WebP address). It shows behind Home when the tile is selected."
-                                           : "A logo with a transparent background (PNG address). It shows on Home and on the extension's page.",
-                                prefs.getString((which == 4 ? "banner_" : "logo_") + key, ""),
-                                url -> { prefs.edit().putString((which == 4 ? "banner_" : "logo_") + key, url).apply(); heroKey = null; focusTile(key); });
-                    } else if (which == 6) {
-                        prefs.edit().remove("banner_" + key).remove("logo_" + key).apply();
-                        heroKey = null;
-                        focusTile(key);
                     } else {
                         java.util.Set<String> h = svcHidden();
                         h.add(key);
@@ -1243,20 +1165,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 .show());
     }
 
-    interface OnText { void done(String text); }
 
-    private void askUrl(String title, String message, String value, final OnText done) {
-        final android.widget.EditText et = new android.widget.EditText(this);
-        et.setSingleLine(true);
-        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        et.setText(value);
-        et.setHint("https://\u2026");
-        U.freshOk(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(title).setMessage(message).setView(et)
-                .setPositiveButton("Save", (d, w) -> done.done(et.getText().toString().trim()))
-                .setNegativeButton("Cancel", null)
-                .show());
-    }
 
     private int indexOfTile(String key) {
         for (int i = 0; i < svcRow.getChildCount(); i++) if (key.equals(svcRow.getChildAt(i).getTag(R.id.svc_key))) return i;
@@ -1355,38 +1264,16 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 });
             });
         }
-        // The service's animation plays on its tile while it's selected.
-        final ImageView gif = V.image(this, ImageView.ScaleType.CENTER_CROP);
-        gif.setTag("gif");
-        gif.setAlpha(0f);
-        t.addView(gif, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        // Selecting a tile only changes the text above the rows: no animation, no banner and nothing fetched from
+        // the web (those made Home slow on the projector and took network time from the extensions).
         final View ring = ring(t);
         t.setContentDescription(sv.apiName);
         tileBehaviour(t, sv.apiName, sv.apiName, ring, () -> {
-            String line = TextUtils.isEmpty(sv.types) ? "Catalogue · search · sources" : sv.types;
-            if (sv.language != null) line += "  ·  " + sv.language.toUpperCase(Locale.ROOT);
-            if (brand != null && brand.gif != null) playGif(t, gif, brand.gif, tw, th); else stopGif();
-            // A big banner behind: the one you set, else the service's, else a title from the extension's catalogue.
-            final String key = "svc:" + sv.apiName;
-            String banner = Brands.bannerFor(this, sv.apiName);
-            setHero(key, brand != null ? "Streaming" : "Extension", sv.apiName, Brands.logoFor(this, sv.apiName),
-                    line + "  ·  hold OK to move, hide or set its banner", 0, null, banner);
-            if (Brands.logoFor(this, sv.apiName) == null)
-                com.goat.home.cs.CsBridge.webLogo(sv.apiName, logo -> U.MAIN.post(() -> heroLogo(key, logo)));
-            if (banner == null) {
-                // From the web: the service's logo on its colours, like its own banner; else a title from its catalogue.
-                com.goat.home.cs.CsBridge.webLogo(sv.apiName, logo -> U.MAIN.post(() -> {
-                    if (logo != null) wallLogo(key, logo);
-                    else com.goat.home.cs.CsBridge.bannerArt(sv.apiName, art -> U.MAIN.postDelayed(() -> wallArt(key, art), 200));
-                }));
-            }
+            String line = TextUtils.isEmpty(sv.types) ? "Catalogue \u00b7 search \u00b7 sources" : sv.types;
+            if (sv.language != null) line += "  \u00b7  " + sv.language.toUpperCase(Locale.ROOT);
+            setHero("svc:" + sv.apiName, brand != null ? "Streaming" : "Extension", sv.apiName, null,
+                    line + "  \u00b7  hold OK to move or hide", 0, null, null);
         });
-        // Tiles with only a name (or an icon) get the service's real logo from the web when there is one.
-        if (brand == null || brand.cover == null) {
-            String own = U.prefs(this).getString("logo_" + sv.apiName, null);
-            if (own != null && !own.isEmpty()) tileLogo(t, own, tw);
-            else com.goat.home.cs.CsBridge.webLogo(sv.apiName, logo -> { if (logo != null) U.MAIN.post(() -> tileLogo(t, logo, tw)); });
-        }
         t.setOnClickListener(v -> com.goat.home.cs.CsActivity.openExtension(this, sv.apiName));
         addToRow(svcRow, t);
     }
@@ -1443,7 +1330,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         final View ring = ring(t);
         t.setContentDescription("Live TV");
         tileBehaviour(t, "live", "Live TV", ring, () -> {
-            stopGif();
             setHero("svc:live", "Live TV", "Live TV", null,
                     "Your playlists' channels, favourites and the TV guide", 0, null, null);
         });
@@ -1451,26 +1337,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         addToRow(svcRow, t);
     }
 
-    private void playGif(final View host, final ImageView target, String url, int w, int h) {
-        stopGif();
-        gifHost = host;
-        if (url == null) return;
-        Anim.load(this, url, w, h, d -> {
-            if (gifHost != host || !host.hasFocus() || d == null) return;
-            target.setImageDrawable(d);
-            if (d instanceof AnimatedImageDrawable) { gifPlaying = (AnimatedImageDrawable) d; gifPlaying.start(); }
-            target.animate().alpha(1f).setDuration(220).start();
-        });
-    }
 
-    private void stopGif() {
-        if (gifPlaying != null) { try { gifPlaying.stop(); } catch (Throwable ignored) {} gifPlaying = null; }
-        if (gifHost != null) {
-            View g = gifHost.findViewWithTag("gif");
-            if (g instanceof ImageView) { g.animate().alpha(0f).setDuration(150).start(); final ImageView gi = (ImageView) g; g.postDelayed(() -> { if (gifHost == null || gifHost != gi.getParent()) gi.setImageDrawable(null); }, 200); }
-        }
-        gifHost = null;
-    }
 
     // --- apps (pinned) + All apps
 
@@ -1600,7 +1467,6 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private void enterAmbient() {
         if (ambient) return;
         ambient = true;
-        stopGif();
         ui.animate().cancel();
         ui.animate().alpha(0f).setDuration(900).withLayer().start();
         shade.animate().alpha(0.35f).setDuration(900).start();

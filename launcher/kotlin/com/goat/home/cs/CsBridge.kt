@@ -80,29 +80,6 @@ object CsBridge {
 
     fun interface OnArt { fun done(url: String?) }
 
-    /** A banner picked from each extension's catalogue (kept for 15 minutes, then another one). */
-    private val arts = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, String>>()
-
-    /**
-     * A wide picture for extension [apiName]'s Home banner: the backdrop of a random title from its first catalogue
-     * row. [done] runs on any thread (null when there's none).
-     */
-    @JvmStatic fun bannerArt(apiName: String, done: OnArt) {
-        arts[apiName]?.takeIf { System.currentTimeMillis() - it.first < 15 * 60_000L }?.let { done.done(it.second); return }
-        App.scope.launch {
-            val url = runCatching {
-                val api = Engine.provider(apiName) ?: return@runCatching null
-                val section = Catalogs.enabled(api).firstOrNull()?.section ?: return@runCatching null
-                val items = Engine.homePage(api, section, 1)?.items?.flatMap { it.list }.orEmpty().take(12)
-                val pick = items.randomOrNull() ?: return@runCatching null
-                val details = runCatching { Titles.load(api, pick.url) }.getOrNull()
-                details?.backgroundPosterUrl ?: details?.posterUrl ?: pick.posterUrl
-            }.getOrNull()
-            if (url != null) arts[apiName] = System.currentTimeMillis() to url
-            done.done(url)
-        }
-    }
-
     private val logoPrefs get() = App.context.getSharedPreferences("cs_web_logos", 0)
 
     /** A name as compared with page titles: letters and digits only, without "provider". */
