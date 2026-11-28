@@ -110,14 +110,22 @@ fun TopBar(title: String, modifier: Modifier = Modifier, actions: @Composable ()
     }
 }
 
-/** A Continue Watching card: wide artwork, title, episode and a progress bar. */
+/** A Continue Watching card: wide artwork, title, episode and a progress bar. Hold OK: remove, mark as watched, more info. */
 @Composable
 fun ResumeCard(e: WatchEntry) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    Column(Modifier.width(220.dp).card(RoundedCornerShape(10.dp)) { Playback.resume(scope, e.apiName, e.url) }.background(Palette.card)) {
-        Box(Modifier.fillMaxWidth().height(135.dp)) {
-            NetImage(e.posterUrl, Modifier.fillMaxSize())
+    var menu by remember { mutableStateOf(false) }
+    Column(Modifier.width(220.dp).card(RoundedCornerShape(10.dp), onLongClick = { menu = true }) { Playback.resume(scope, e.apiName, e.url) }.background(Palette.card)) {
+        Box(Modifier.fillMaxWidth().height(124.dp)) {
+            NetImage(e.backdropUrl ?: e.posterUrl, Modifier.fillMaxSize())
             ProgressLine(e.progress.toFloat(), Modifier.align(Alignment.BottomStart))
+            androidx.compose.material3.DropdownMenu(menu, { menu = false }, Modifier.freshOkOnly()) {
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Remove from Continue watching") },
+                    onClick = { menu = false; Library.removeHistory(e.apiName, e.url) })
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Mark as watched") }, onClick = { menu = false; Library.markWatched(e) })
+                androidx.compose.material3.DropdownMenuItem(text = { Text("More info") },
+                    onClick = { menu = false; Nav.open(Screen.Details(e.apiName, e.url, e.name, e.posterUrl)) })
+            }
         }
         Text(e.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp))
         Text(listOfNotNull(e.episodeLabel, "${((e.duration - e.position) / 60).toInt()}m left").joinToString(" · "),

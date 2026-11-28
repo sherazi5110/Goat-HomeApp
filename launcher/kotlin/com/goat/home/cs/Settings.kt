@@ -107,4 +107,24 @@ object Settings {
     var subtitleFont: String
         get() = str("sub_font", "DEFAULT")
         set(v) { prefs.edit().putString("sub_font", v).apply() }
+
+    // ---- skip intro (anime, AniSkip) and subtitle clean-up
+    var skipButtons: Boolean
+        get() = bool("skip_buttons", true)
+        set(v) { prefs.edit().putBoolean("skip_buttons", v).apply() }
+    var autoSkip: Boolean
+        get() = bool("auto_skip", false)
+        set(v) { prefs.edit().putBoolean("auto_skip", v).apply() }
+    var subtitleNoCaptions: Boolean
+        get() = bool("sub_no_captions", false)
+        set(v) { prefs.edit().putBoolean("sub_no_captions", v).apply() }
+    var subtitleNoAds: Boolean
+        get() = bool("sub_no_ads", true)
+        set(v) { prefs.edit().putBoolean("sub_no_ads", v).apply() }
+    var subtitleUppercase: Boolean
+        get() = bool("sub_uppercase", false)
+        set(v) { prefs.edit().putBoolean("sub_uppercase", v).apply() }
+    var subtitleItalic: Boolean
+        get() = bool("sub_italic", false)
+        set(v) { prefs.edit().putBoolean("sub_italic", v).apply() }
 }

@@ -44,4 +44,85 @@ object SubtitleStyle {
         v.setFractionalTextSize(exoTextSize(s.subtitleSize))
         v.setBottomPaddingFraction(exoBottom(s.subtitleHeight))
     }
+
+    // ---- clean-up of subtitle files (Stream Goat's): closed captions, ads, capitals, italic
+
+    data class Clean(val noCaptions: Boolean = false, val noAds: Boolean = true, val uppercase: Boolean = false, val italic: Boolean = false) {
+        val active get() = noCaptions || noAds || uppercase || italic
+        val key get() = (if (noCaptions) "c" else "") + (if (noAds) "a" else "") + (if (uppercase) "u" else "") + (if (italic) "i" else "")
+    }
+
+    fun currentClean() = Clean(Settings.subtitleNoCaptions, Settings.subtitleNoAds, Settings.subtitleUppercase, Settings.subtitleItalic)
+
+    private val timing = Regex("""-->""")
+    private val bracketed = Regex("""\[[^\]\n]*]|\([^)\n]*\)""")
+    private val music = Regex("""^[\s\-–]*[♪♫#*]+.*$|^.*[♪♫]+[\s\-–]*$""")
+    private val speaker = Regex("""^(\s*(?:<[^>]+>\s*)*[-–]?\s*)[A-Z][A-Z0-9 .'&#-]{0,30}:\s+""")
+    private val tags = Regex("""<[^>]*>""")
+    private val ad = Regex(
+        """(?i)(\b(subtitles?|subs|synced?|sync|resync(ed)?|corrected|ripped|captions?|captioned|translated|translation|timing|encoded|transcript)\s*(and\s*\w+\s*)?(by|:)\s*\S)""" +
+            """|opensubtitles|addic7ed|subscene|podnapisi|yts\.|yify|\bwww\.|https?://|\.(com|org|net|io|tv|me)\b""" +
+            """|downloaded from|support us|become (a )?vip|advertise your|rate this subtitle|osdb|subdl""",
+    )
+
+    private fun plain(line: String) = line.replace(tags, "").replace(Regex("""^[\s\-–]+|[\s\-–]+$"""), "")
+
+    /** One cue's text lines after the clean-up; empty = drop the cue. */
+    internal fun cleanLines(lines: List<String>, c: Clean): List<String> {
+        var out = lines
+        if (c.noAds && out.any { ad.containsMatchIn(it.replace(tags, "")) }) return emptyList()
+        if (c.noCaptions) out = out.map { l ->
+            if (music.matches(plain(l))) "" else l.replace(bracketed, "").replace(speaker, "$1").replace(Regex("""\s{2,}"""), " ")
+                .replace(Regex("""^((?:<[^>]+>)*)\s+"""), "$1").replace(Regex("""\s+(</[^>]+>)"""), "$1").trimEnd()
+        }
+        out = out.filter { plain(it).isNotEmpty() }
+        if (c.uppercase) out = out.map { l ->
+            buildString {
+                var i = 0
+                tags.findAll(l).forEach { m -> append(l.substring(i, m.range.first).uppercase()); append(m.value); i = m.range.last + 1 }
+                append(l.substring(i).uppercase())
+            }
+        }
+        if (c.italic && out.isNotEmpty()) out = out.map { if (it.contains("<i>", true)) it else "<i>$it</i>" }
+        return out
+    }
+
+    /** Cleans an SRT or WebVTT file's text; other formats (ASS/SSA) are returned unchanged. */
+    fun clean(text: String, c: Clean): String {
+        if (!c.active) return text
+        val t = text.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n')
+        if (t.trimStart().startsWith("[Script Info]", true) || t.contains("\n[Events]")) return text
+        val vtt = t.trimStart().startsWith("WEBVTT")
+        val blocks = t.split(Regex("""\n[ \t]*\n+"""))
+        val out = StringBuilder()
+        var n = 0
+        for (b in blocks) {
+            val lines = b.trim('\n').split('\n')
+            val at = lines.indexOfFirst { timing.containsMatchIn(it) }
+            if (at < 0) { if (b.isNotBlank()) out.append(b.trim('\n')).append("\n\n"); continue }
+            val text2 = cleanLines(lines.drop(at + 1), c)
+            if (text2.isEmpty()) continue
+            n++
+            val head = lines.take(at)
+            if (!vtt) out.append(n).append('\n') else head.forEach { out.append(it).append('\n') }
+            out.append(lines[at]).append('\n')
+            text2.forEach { out.append(it).append('\n') }
+            out.append('\n')
+        }
+        return out.toString()
+    }
+
+    /** Subtitle file bytes → text: UTF-8 (with or without BOM), UTF-16, else the detected or a Western charset. */
+    fun decode(bytes: ByteArray): String {
+        if (bytes.size >= 2 && (bytes[0] == 0xFF.toByte() && bytes[1] == 0xFE.toByte() || bytes[0] == 0xFE.toByte() && bytes[1] == 0xFF.toByte()))
+            return String(bytes, Charsets.UTF_16)
+        val utf8 = Charsets.UTF_8.newDecoder()
+        runCatching { return utf8.decode(java.nio.ByteBuffer.wrap(bytes)).toString() }
+        val detected = runCatching {
+            val d = org.mozilla.universalchardet.UniversalDetector()
+            d.handleData(bytes, 0, bytes.size); d.dataEnd()
+            d.detectedCharset?.let { java.nio.charset.Charset.forName(it) }
+        }.getOrNull()
+        return String(bytes, detected ?: java.nio.charset.Charset.forName("windows-1252"))
+    }
 }

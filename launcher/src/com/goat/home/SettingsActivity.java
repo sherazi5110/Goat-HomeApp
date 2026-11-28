@@ -99,6 +99,7 @@ public class SettingsActivity extends Activity {
                 () -> go("extensions"), null);
         item("Live TV", "Sources, free channels by country and options", () -> com.goat.home.cs.CsBridge.liveSummary(),
                 () -> go("livetv"), null);
+        item("Hidden titles", "Bring back titles you hid", () -> com.goat.home.cs.CsBridge.hiddenCount() + " hidden", () -> go("hidden"), null);
         item("Updates and backup", "App updates and a backup file", null, () -> go("backup"), null);
         item("Open Live TV", null, null, () -> com.goat.home.cs.CsActivity.openLive(this), null);
 

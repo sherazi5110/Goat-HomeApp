@@ -152,6 +152,12 @@ object CsBridge {
         return pick(pages(com.lagradost.cloudstream3.app.get("$api&generator=search&gsrlimit=5&gsrsearch=$search", headers = headers).text))
     }
 
+    @JvmStatic fun hiddenCount(): Int = Library.allHidden().size
+
+    /** Home's Continue watching: hold OK → remove it / mark it as watched. */
+    @JvmStatic fun removeFromContinue(e: WatchEntry) = Library.removeHistory(e.apiName, e.url)
+    @JvmStatic fun markWatched(e: WatchEntry) = Library.markWatched(e)
+
     /** True while installed extensions are still loading (just after start). */
     @JvmStatic fun loading(): Boolean = !PluginManager.ready.value
 

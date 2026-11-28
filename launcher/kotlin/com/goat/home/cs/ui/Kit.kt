@@ -35,6 +35,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -191,12 +192,39 @@ fun ScoreBadge(text: String, modifier: Modifier = Modifier) {
 
 fun SearchResponse.scoreText(): String? = score?.toString(10)?.takeIf { it != "0" && it != "0.0" }
 
-/** A poster in a catalogue row or a grid: image with its score, the title under it. */
+/** Bumped when the library changes (My list, hidden titles, history), so posters and cards redraw. */
+object LibraryVersion {
+    var value by mutableIntStateOf(0)
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    init { com.goat.home.cs.Library.onChange { main.post { value++ } } }
+}
+
+/**
+ * A poster in a catalogue row or a grid: image with its score, the title under it. Hold OK (or long-press) for
+ * Hide this title, My list and More info. Hidden titles don't show.
+ */
 @Composable
 fun PosterCard(item: SearchResponse, width: Dp, modifier: Modifier = Modifier, landscape: Boolean = false,
                onFocus: (() -> Unit)? = null, onClick: () -> Unit) {
+    val lib = LibraryVersion.value
+    val hidden = remember(lib, item.url) { com.goat.home.cs.Library.isHidden(item.apiName, item.url) }
+    if (hidden) return
+    var menu by remember { mutableStateOf(false) }
     Column(modifier.width(width)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(if (landscape) 16f / 9f else 2f / 3f).card(onFocus = onFocus, onClick = onClick)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(if (landscape) 16f / 9f else 2f / 3f).card(onFocus = onFocus, onLongClick = { menu = true }, onClick = onClick)) {
+            androidx.compose.material3.DropdownMenu(menu, { menu = false }, Modifier.freshOkOnly()) {
+                val inList = remember(lib, item.url) { com.goat.home.cs.Library.isBookmarked(item.apiName, item.url) }
+                androidx.compose.material3.DropdownMenuItem(text = { Text("More info") }, onClick = { menu = false; openTitle(item) })
+                androidx.compose.material3.DropdownMenuItem(text = { Text(if (inList) "Remove from My list" else "Add to My list") }, onClick = {
+                    menu = false
+                    com.goat.home.cs.Library.toggleBookmark(com.goat.home.cs.Bookmark(item.apiName, item.url, item.name, item.posterUrl, item.type?.name, System.currentTimeMillis()))
+                })
+                androidx.compose.material3.DropdownMenuItem(text = { Text("Hide this title") }, onClick = {
+                    menu = false
+                    com.goat.home.cs.Library.hide(com.goat.home.cs.Bookmark(item.apiName, item.url, item.name, item.posterUrl, item.type?.name, System.currentTimeMillis()))
+                    com.goat.home.cs.App.toast("Hidden. Bring it back in Settings → Hidden titles")
+                })
+            }
             NetImage(item.posterUrl, Modifier.fillMaxSize(), item.posterHeaders)
             item.scoreText()?.let { ScoreBadge(it, Modifier.align(Alignment.TopStart).padding(6.dp)) }
         }

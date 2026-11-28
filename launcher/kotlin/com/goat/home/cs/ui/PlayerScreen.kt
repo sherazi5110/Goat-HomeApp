@@ -105,7 +105,7 @@ import kotlin.math.abs
 
 private enum class Sheet(val title: String) {
     SOURCES("Sources"), SUBTITLES("Subtitles"), SUB_STYLE("Subtitle style"), AUDIO("Audio"), BOOST("Volume boost"),
-    SPEED("Speed"), QUALITY("Quality"), ENGINE("Player engine")
+    SPEED("Speed"), QUALITY("Quality"), ENGINE("Player engine"), ONLINE("Online subtitles"), TRANSLATE("Translate subtitles")
 }
 
 fun Context.findActivity(): Activity? = when (this) {
@@ -211,7 +211,12 @@ fun PlayerScreen(screen: Screen.Player) {
             KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> zap(1)
             else -> if (controls || sheet != null) false else when (k.keyCode) {
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
-                    if (countdownLeft > 0) playNext() else { if (c.started) c.togglePause(); controls = true }; true
+                    when {
+                        countdownLeft > 0 -> playNext()
+                        c.activeSegment != null -> c.skipSegment()
+                        else -> { if (c.started) c.togglePause(); controls = true }
+                    }
+                    true
                 }
                 KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
                     if (c.started && !c.isLive) {
@@ -261,8 +266,22 @@ fun PlayerScreen(screen: Screen.Player) {
                 Controls(c, screen, sheetOpen = sheet != null, focusOn = lastSheet,
                     onSheet = { sheet = it; lastSheet = it; controls = false }, onLock = { locked = true; poke++ }, poke = { poke++ })
             }
+            val seg = c.activeSegment
             if (countdownLeft > 0) NextEpisodeCard(c, countdownLeft, Modifier.align(Alignment.BottomEnd).padding(end = 36.dp, bottom = 120.dp),
                 onPlay = playNext, onCancel = { countdownCancelled = true })
+            else if (seg != null && !locked) PillButton(seg.kind.label + (if (!controls) "  (OK)" else ""), Icons.Filled.SkipNext,
+                Modifier.align(Alignment.BottomEnd).padding(end = 36.dp, bottom = 120.dp), primary = false) { c.skipSegment() }
+            if (c.slowWarning && c.error == null) {
+                Row(Modifier.align(Alignment.TopCenter).padding(top = 80.dp).widthIn(max = 680.dp)
+                    .background(Color.Black.copy(alpha = 0.82f), RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Your internet seems too slow for this video. A lower quality or another source will play smoother.",
+                        style = MaterialTheme.typography.bodyMedium, color = Color.White, modifier = Modifier.weight(1f))
+                    if (c.qualities().size > 1) PillButton("Lower quality", null, primary = false, compact = true) { c.slowWarning = false; sheet = Sheet.QUALITY }
+                    PillButton("Sources", null, primary = false, compact = true) { c.slowWarning = false; sheet = Sheet.SOURCES }
+                    PillButton("OK", null, primary = false, compact = true) { c.slowWarning = false }
+                }
+            }
         }
         c.error?.let { msg ->
             Column(Modifier.align(Alignment.Center).widthIn(max = 640.dp).background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(18.dp)).padding(24.dp),
@@ -279,7 +298,7 @@ fun PlayerScreen(screen: Screen.Player) {
 
         sheet?.let { s ->
             if (s == Sheet.SOURCES) SourcesPanel(c) { closeSheet() }
-            else if (s == Sheet.SUB_STYLE) SubtitleStylePanel(Modifier.align(Alignment.CenterEnd), onStyle = { styleVersion++ }) { closeSheet() }
+            else if (s == Sheet.SUB_STYLE) SubtitleStylePanel(c, Modifier.align(Alignment.CenterEnd), onStyle = { styleVersion++ }) { closeSheet() }
             else SheetPanel(s, c, Modifier.align(Alignment.CenterEnd), onOpen = { sheet = it }, onStyle = { styleVersion++ }) { closeSheet() }
         }
     }
@@ -541,16 +560,39 @@ private fun LoadingOverlay(c: PlayerController, screen: Screen.Player, onChoose:
 private fun SheetPanel(sheet: Sheet, c: PlayerController, modifier: Modifier, onOpen: (Sheet) -> Unit, onStyle: () -> Unit, onClose: () -> Unit) {
     data class Option(val label: String, val detail: String?, val selected: Boolean, val action: () -> Unit)
     var version by remember { mutableIntStateOf(0) }
+    // Online subtitles: searched when the panel opens, the preferred languages first.
+    var online by remember(sheet) { mutableStateOf<List<com.goat.home.cs.OnlineSubtitles.Result>?>(null) }
+    var onlineError by remember(sheet) { mutableStateOf<String?>(null) }
+    if (sheet == Sheet.ONLINE) LaunchedEffect(Unit) {
+        runCatching {
+            com.goat.home.cs.OnlineSubtitles.search(com.goat.home.cs.OnlineSubtitles.query(c.response, c.playable.season, c.playable.episode))
+        }.onSuccess { list ->
+            val wanted = Settings.subtitleLanguage
+            online = list.sortedBy { r -> if (wanted.isNotBlank() && com.goat.home.cs.OnlineSubtitles.matches(r.language, wanted)) 0 else 1 }
+        }.onFailure { onlineError = it.message ?: it.toString(); online = emptyList() }
+    }
     fun style(change: () -> Unit) { change(); onStyle(); version++ }
-    val options: List<Option> = remember(sheet, version, c.subtitles.size, c.selectedSubtitle, c.quality, c.speed, c.boost) {
+    val options: List<Option> = remember(sheet, version, c.subtitles.size, c.selectedSubtitle, c.quality, c.speed, c.boost, online, c.addedFiles.size, c.translating) {
         when (sheet) {
             Sheet.SOURCES -> emptyList()
             Sheet.SUBTITLES -> buildList {
                 val current = c.subtitleTrack()
-                add(Option("Off", null, current == -1 && c.selectedSubtitle == null) { c.setSubtitle(-1); c.selectedSubtitle = null; onClose() })
-                c.subtitleTracks().filter { it.id != -1 }.forEach { t -> add(Option(t.name, "In the video", t.id == current && c.selectedSubtitle == null) { c.setSubtitle(t.id); onClose() }) }
+                add(Option("Off", null, current == -1 && c.selectedSubtitle == null) { c.subtitlesOff(); onClose() })
+                c.subtitleTracks().filter { it.id != -1 }.forEach { t ->
+                    add(Option(t.name, "In the video", t.id == current && c.selectedSubtitle == null) { c.setSubtitle(t.id); onClose() })
+                }
                 c.subtitles.forEach { s -> add(Option(s.lang, "From ${c.api.name}", s.url == c.selectedSubtitle) { c.addSubtitle(s); onClose() }) }
-                add(Option("Subtitle style", "Size, colour, font, outline, background, position", false) { onOpen(Sheet.SUB_STYLE) })
+                c.addedFiles.forEach { (f, name) -> add(Option(name, if ("→" in name) "Translated" else "Online", f.absolutePath == c.selectedSubtitle) { c.selectFile(f); onClose() }) }
+                add(Option("Subtitle style", "Size, colour, font, outline, background, position, clean-up", false) { onOpen(Sheet.SUB_STYLE) })
+                if (!c.isLive) add(Option("Search online…", "OpenSubtitles, no account", false) { onOpen(Sheet.ONLINE) })
+                if (c.translateSourceName() != null) add(Option("Translate subtitles to…",
+                    c.translating?.let { "Translating to $it…" } ?: "Hindi, Urdu, Chinese, French and more", false) { onOpen(Sheet.TRANSLATE) })
+            }
+            Sheet.ONLINE -> online.orEmpty().map { r -> Option(r.languageName, r.id, false) { c.addOnlineSubtitle(r); onClose() } }
+            Sheet.TRANSLATE -> com.goat.home.cs.SubtitleTranslator.languages.map { (code, name) ->
+                Option(name, if (code == com.goat.home.cs.SubtitleTranslator.languages.first().first) "From: ${c.translateSourceName()}" else null, false) {
+                    c.translateSubtitles(code); onClose()
+                }
             }
             Sheet.SUB_STYLE -> if (true) emptyList() else buildList {
                 val s = Settings
@@ -587,7 +629,11 @@ private fun SheetPanel(sheet: Sheet, c: PlayerController, modifier: Modifier, on
     Column(modifier.fillMaxHeight().width(360.dp).background(Palette.surface.copy(alpha = 0.97f), RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp))
         .pointerInput(Unit) { detectTapGestures { } }.padding(vertical = 16.dp)) {
         Text(sheet.title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        if (options.isEmpty()) Text("Nothing to choose here yet", style = MaterialTheme.typography.bodyMedium,
+        if (options.isEmpty()) Text(when {
+            sheet == Sheet.ONLINE && online == null -> "Searching OpenSubtitles…"
+            sheet == Sheet.ONLINE -> onlineError ?: "No subtitles found"
+            else -> "Nothing to choose here yet"
+        }, style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(20.dp).focusRequester(first).focusable())
         LazyColumn(contentPadding = PaddingValues(horizontal = 8.dp)) {
             items(options.size) { i ->
@@ -612,7 +658,7 @@ private fun SheetPanel(sheet: Sheet, c: PlayerController, modifier: Modifier, on
  */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun SubtitleStylePanel(modifier: Modifier, onStyle: () -> Unit, onClose: () -> Unit) {
+private fun SubtitleStylePanel(c: PlayerController, modifier: Modifier, onStyle: () -> Unit, onClose: () -> Unit) {
     var v by remember { mutableIntStateOf(0) }
     fun change(block: () -> Unit) { block(); v++; onStyle() }
     val s = Settings
@@ -663,6 +709,11 @@ private fun SubtitleStylePanel(modifier: Modifier, onStyle: () -> Unit, onClose:
                     StyleChips("Height on screen", SubtitleStyle.heights.map { it.first.toString() to it.second }, s.subtitleHeight.toString()) {
                         change { s.subtitleHeight = it.toInt() }
                     }
+                    // Clean-up of subtitle files (the extension's, online and translated ones): the file is shown again.
+                    SwitchRow("Italic", "Slanted letters (subtitle files)", s.subtitleItalic) { on -> change { s.subtitleItalic = on }; c.reloadSubtitle() }
+                    SwitchRow("All capitals", "SHOUTY BUT EASY TO READ (subtitle files)", s.subtitleUppercase) { on -> change { s.subtitleUppercase = on }; c.reloadSubtitle() }
+                    SwitchRow("Remove closed captions", "Hides [door knocks], (laughs), ♪ lyrics and NAME: labels", s.subtitleNoCaptions) { on -> change { s.subtitleNoCaptions = on }; c.reloadSubtitle() }
+                    SwitchRow("Remove ads", "Hides \"Subtitles by…\" and website lines", s.subtitleNoAds) { on -> change { s.subtitleNoAds = on }; c.reloadSubtitle() }
                     Row(Modifier.padding(top = 14.dp)) {
                         PillButton("Reset to default", null, primary = false, compact = true) {
                             change {

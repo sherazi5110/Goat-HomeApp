@@ -1102,10 +1102,25 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 }
             });
             p.setOnClickListener(v -> com.goat.home.cs.CsActivity.resume(this, it.getApiName(), it.getUrl(), it.getName(), it.getPosterUrl()));
+            p.setOnLongClickListener(v -> { continueMenu(it); return true; });
             addToRow(cwRow, p);
         }
         int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         cwTonight.setText((hour >= 17 || hour < 3) && queued >= 10 ? "·  Tonight · about " + duration(queued * 60000L) + " to catch up" : "");
+    }
+
+    /** Hold OK on a Continue watching card: remove it, mark it as watched, or open the title's page. */
+    private void continueMenu(final com.goat.home.cs.WatchEntry it) {
+        final String[] items = {"Remove from Continue watching", "Mark as watched", "More info"};
+        U.freshOk(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(it.getName())
+                .setItems(items, (d, which) -> {
+                    if (which == 0) com.goat.home.cs.CsBridge.removeFromContinue(it);
+                    else if (which == 1) com.goat.home.cs.CsBridge.markWatched(it);
+                    else startActivity(new Intent(this, com.goat.home.cs.CsActivity.class).putExtra("screen", "details")
+                            .putExtra("api", it.getApiName()).putExtra("url", it.getUrl()).putExtra("name", it.getName()).putExtra("poster", it.getPosterUrl()));
+                })
+                .show());
     }
 
     private static long leftMs(com.goat.home.cs.WatchEntry e) {

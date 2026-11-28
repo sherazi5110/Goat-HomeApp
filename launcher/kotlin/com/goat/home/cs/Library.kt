@@ -158,4 +158,49 @@ object Library {
         write(p, "bookmarks", if (exists) current.filterNot { it.apiName == b.apiName && it.url == b.url } else listOf(b) + current)
         return !exists
     }
+
+    /** Marks the episode a Continue watching entry is on as watched (it leaves Continue watching). */
+    fun markWatched(e: WatchEntry) = markWatched(e.apiName, e.url, e.name, e.posterUrl, listOf(e.episodeData to e.episodeLabel))
+
+    /** Forgets everything watched in [apiName] (its current profile). */
+    @Synchronized
+    fun clearHistory(apiName: String) {
+        val p = prefs(apiName)
+        write(p, "history", historyIn(p).filterNot { it.apiName == apiName })
+    }
+
+    // ---- hidden titles (hold OK on a poster → Hide this title; Settings → Hidden titles brings them back)
+
+    @Volatile private var hiddenCache: Map<String, Set<String>>? = null
+    init { listeners += { hiddenCache = null } }
+
+    /** Hidden titles of [apiName] (its current profile), newest first. */
+    fun hidden(apiName: String): List<Bookmark> =
+        read<List<Bookmark>>(prefs(apiName), "hidden", emptyList()).filter { it.apiName == apiName }.sortedByDescending { it.addedAt }
+
+    /** Every hidden title of every profile: (profile, title). */
+    fun allHidden(): List<Pair<Profiles.Profile, Bookmark>> = Profiles.all().flatMap { p ->
+        read<List<Bookmark>>(store(p.id), "hidden", emptyList()).map { p to it }
+    }
+
+    fun isHidden(apiName: String, url: String): Boolean {
+        val key = Profiles.activeFor(apiName).id + "|" + apiName
+        val cache = hiddenCache ?: HashMap<String, Set<String>>().also { hiddenCache = it }
+        val set = cache[key] ?: hidden(apiName).map { it.url }.toSet().also { (cache as? HashMap)?.put(key, it) }
+        return url in set
+    }
+
+    @Synchronized
+    fun hide(b: Bookmark) {
+        val p = prefs(b.apiName)
+        val list = read<List<Bookmark>>(p, "hidden", emptyList())
+        if (list.none { it.apiName == b.apiName && it.url == b.url }) write(p, "hidden", listOf(b) + list)
+    }
+
+    /** Shows a hidden title again (in the profile it was hidden in). */
+    @Synchronized
+    fun unhide(profileId: String, apiName: String, url: String) {
+        val p = store(profileId)
+        write(p, "hidden", read<List<Bookmark>>(p, "hidden", emptyList()).filterNot { it.apiName == apiName && it.url == url })
+    }
 }

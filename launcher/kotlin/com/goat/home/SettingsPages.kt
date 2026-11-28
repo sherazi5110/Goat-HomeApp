@@ -50,6 +50,7 @@ object SettingsPages {
             page == "livetv" -> liveTv(a)
             page == "backup" -> backup(a)
             page == "buttons" -> buttons(a)
+            page == "hidden" -> hidden(a)
             else -> a.go("main")
         }
     }
@@ -252,6 +253,9 @@ object SettingsPages {
         a.item("Volume boost", "Louder than the device's maximum, for quiet streams", { label(boosts, Settings.volumeBoost) },
             { Settings.volumeBoost = cycle(boosts, Settings.volumeBoost) }, null)
 
+        a.switchItem("Skip intro buttons (anime)", "Intro, recap and credits times from AniSkip", { Settings.skipButtons }, { Settings.skipButtons = it }, null)
+        a.switchItem("Skip intros automatically (anime)", null, { Settings.autoSkip }, { Settings.autoSkip = it }, null)
+
         a.section("BUFFERING")
         val aheads = listOf(30 to "30 seconds", 60 to "1 minute", 120 to "2 minutes", 300 to "5 minutes")
         a.item("Load ahead", "More is smoother on a slow connection but uses more memory", { label(aheads, Settings.bufferAheadSec) },
@@ -273,6 +277,10 @@ object SettingsPages {
         a.item("Background darkness", null, { label(st.opacities, Settings.subtitleBackgroundOpacity) },
             { Settings.subtitleBackgroundOpacity = cycle(st.opacities, Settings.subtitleBackgroundOpacity) }, null)
         a.item("Position", null, { label(st.heights, Settings.subtitleHeight) }, { Settings.subtitleHeight = cycle(st.heights, Settings.subtitleHeight) }, null)
+        a.switchItem("Italic", "Slanted letters (subtitle files)", { Settings.subtitleItalic }, { Settings.subtitleItalic = it }, null)
+        a.switchItem("All capitals", "SHOUTY BUT EASY TO READ (subtitle files)", { Settings.subtitleUppercase }, { Settings.subtitleUppercase = it }, null)
+        a.switchItem("Remove closed captions", "Hides [door knocks], (laughs), ♪ lyrics and NAME: labels", { Settings.subtitleNoCaptions }, { Settings.subtitleNoCaptions = it }, null)
+        a.switchItem("Remove ads", "Hides \"Subtitles by…\" and website lines", { Settings.subtitleNoAds }, { Settings.subtitleNoAds = it }, null)
     }
 
     private fun repository(a: SettingsActivity, url: String) {
@@ -417,6 +425,28 @@ object SettingsPages {
         a.switchItem("Retry without encryption", "When a playlist channel's https address fails, try the same address over plain http. Never for Xtream logins.",
             { LiveTv.retryPlain }, { LiveTv.retryPlain = it }, null)
         a.switchItem("Show adult channel groups", null, { LiveTv.showAdult }, { LiveTv.showAdult = it }, null)
+    }
+
+    // ------------------------------------------------------------------ Hidden titles
+
+    private fun hidden(a: SettingsActivity) {
+        a.header("Hidden titles", "Titles you hid (hold OK on a poster → Hide this title) don't show in rows, search or recommendations. " +
+            "Select one to show it again.")
+        val all = com.goat.home.cs.Library.allHidden()
+        if (all.isEmpty()) { a.note("Nothing hidden."); return }
+        if (all.size > 1) a.item("Show all of them again", "${all.size} titles", null, {
+            confirm(a, "Show all ${all.size} hidden titles again?", null, "Show all") {
+                all.forEach { (p, b) -> com.goat.home.cs.Library.unhide(p.id, b.apiName, b.url) }
+                a.redraw()
+            }
+        }, null)
+        all.groupBy { it.second.apiName }.forEach { (apiName, list) ->
+            a.section(apiName.uppercase())
+            list.forEach { (profile, b) ->
+                a.item(b.name, (b.type?.let { "$it · " } ?: "") + "hidden for ${profile.name}", { "Show again" },
+                    { com.goat.home.cs.Library.unhide(profile.id, b.apiName, b.url); a.redraw() }, null)
+            }
+        }
     }
 
     // ------------------------------------------------------------------ Remote buttons

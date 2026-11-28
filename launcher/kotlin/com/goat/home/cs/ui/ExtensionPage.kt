@@ -89,7 +89,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private enum class Tab(val label: String) { HOME("Home"), MY_LIST("My list") }
+private enum class Tab(val label: String) { HOME("Home"), MY_LIST("My list"), HISTORY("History") }
 
 /**
  * An extension opened from Home like an app. Top row: the extension's name, the date and time, Edit catalogue,
@@ -124,6 +124,7 @@ fun ExtensionScreen(screen: Screen.Extension) {
     DisposableEffect(Unit) { val off = Library.onChange { libVersion++ }; onDispose { off() } }
     val resume = remember(libVersion, api, profile) { Library.continueWatching(api.name) }
     val myList = remember(libVersion, api, profile) { Library.bookmarks(api.name) }
+    val history = remember(libVersion, api, profile) { Library.history(api.name) }
 
     // The banner: 10 random titles from the extension's rows, picked once the rows have come in.
     val picks = remember(cacheKey, reload, sections.size >= 2 || done) {
@@ -132,6 +133,10 @@ fun ExtensionScreen(screen: Screen.Extension) {
     val heroFocus = remember { FocusRequester() }
     LaunchedEffect(picks.isNotEmpty()) { if (picks.isNotEmpty()) runCatching { delay(80); heroFocus.requestFocus() } }
 
+    var clearing by remember { mutableStateOf(false) }
+    if (clearing) SimpleDialog("Clear the history of ${api.name}?", { clearing = false }, confirm = "Clear", onConfirm = {
+        clearing = false; Library.clearHistory(api.name)
+    }) { Text("Everything watched in ${api.name} by ${profile.name} is forgotten, including Continue watching. My list stays.", style = MaterialTheme.typography.bodyMedium) }
     val list = androidx.compose.foundation.lazy.rememberLazyListState()
     // The top row stays put while the page scrolls under it (solid once the banner has gone up).
     val scrolled by androidx.compose.runtime.remember { androidx.compose.runtime.derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 200 } }
@@ -167,6 +172,21 @@ fun ExtensionScreen(screen: Screen.Extension) {
                         else "This extension has no catalogue: use Search.", Modifier.fillMaxWidth(), button = "Search") { Nav.open(Screen.Search(api.name)) }
                 }
                 if (!done) item(key = "loading") { Spinner(Modifier.fillMaxWidth().height(160.dp)) }
+            } else if (tab == Tab.HISTORY) {
+                item(key = "history-title") {
+                    Row(Modifier.fillMaxWidth().padding(end = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { RowTitle("History · ${profile.name}") }
+                        if (history.isNotEmpty()) PillButton("Clear history", Icons.Filled.Delete, primary = false, compact = true) { clearing = true }
+                    }
+                }
+                if (history.isEmpty()) item(key = "history-empty") {
+                    EmptyState("Nothing watched yet", "Titles you watch in ${api.name} show here. Hold OK on one to remove it.", Modifier.fillMaxWidth())
+                }
+                uniqueItems(history.chunked(6), key = { row -> "h|" + row.first().url }) { row ->
+                    Row(Modifier.padding(horizontal = 48.dp, vertical = 8.dp).stopAtRowEnd(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        row.forEach { e -> HistoryCard(e) }
+                    }
+                }
             } else {
                 item(key = "mylist-title") { RowTitle("My list · ${profile.name}") }
                 if (myList.isEmpty()) item(key = "mylist-empty") {
@@ -467,10 +487,40 @@ private fun HeroButton(text: String, icon: androidx.compose.ui.graphics.vector.I
 
 @Composable
 private fun BookmarkCard(b: Bookmark) {
+    var menu by remember { mutableStateOf(false) }
     Column(Modifier.width(120.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).card { Nav.open(Screen.Details(b.apiName, b.url, b.name, b.posterUrl)) }) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).card(onLongClick = { menu = true }) { Nav.open(Screen.Details(b.apiName, b.url, b.name, b.posterUrl)) }) {
             NetImage(b.posterUrl, Modifier.fillMaxSize())
+            DropdownMenu(menu, { menu = false }, Modifier.freshOkOnly()) {
+                DropdownMenuItem(text = { Text("More info") }, onClick = { menu = false; Nav.open(Screen.Details(b.apiName, b.url, b.name, b.posterUrl)) })
+                DropdownMenuItem(text = { Text("Remove from My list") }, onClick = { menu = false; Library.toggleBookmark(b) })
+            }
         }
         Text(b.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+/** A watched title: artwork, how far, when. OK opens it; hold OK to resume, remove or open it. */
+@Composable
+private fun HistoryCard(e: com.goat.home.cs.WatchEntry) {
+    val scope = rememberCoroutineScope()
+    var menu by remember { mutableStateOf(false) }
+    val date = remember(e.updatedAt) { java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(Date(e.updatedAt)) }
+    Column(Modifier.width(220.dp)) {
+        Box(Modifier.fillMaxWidth().height(124.dp).card(RoundedCornerShape(10.dp), onLongClick = { menu = true }) {
+            Nav.open(Screen.Details(e.apiName, e.url, e.name, e.posterUrl))
+        }) {
+            NetImage(e.backdropUrl ?: e.posterUrl, Modifier.fillMaxSize())
+            if (e.finished) Icon(Icons.Filled.Check, "Watched", tint = Palette.watched, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
+            else ProgressLine(e.progress.toFloat(), Modifier.align(Alignment.BottomStart))
+            DropdownMenu(menu, { menu = false }, Modifier.freshOkOnly()) {
+                if (!e.finished) DropdownMenuItem(text = { Text("Resume") }, onClick = { menu = false; Playback.resume(scope, e.apiName, e.url) })
+                DropdownMenuItem(text = { Text("More info") }, onClick = { menu = false; Nav.open(Screen.Details(e.apiName, e.url, e.name, e.posterUrl)) })
+                DropdownMenuItem(text = { Text("Remove from history") }, onClick = { menu = false; Library.removeHistory(e.apiName, e.url) })
+            }
+        }
+        Text(e.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        Text(listOfNotNull(e.episodeLabel, if (e.finished) "Watched" else "${(e.progress * 100).toInt()}%", date).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall, maxLines = 1)
     }
 }

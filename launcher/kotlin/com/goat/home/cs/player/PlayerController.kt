@@ -50,6 +50,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** An audio or subtitle track of the playing source (id -1 = off). */
 data class TrackInfo(val id: Int, val name: String)
@@ -113,8 +114,8 @@ class PlayerController(
             addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(state: Int) {
                     when (state) {
-                        Player.STATE_BUFFERING -> buffering = true
-                        Player.STATE_READY -> { buffering = false; duration.takeIf { it != C.TIME_UNSET && it > 0 }?.let { length = it } }
+                        Player.STATE_BUFFERING -> { if (started && !buffering) stalled(); buffering = true }
+                        Player.STATE_READY -> { buffering = false; duration.takeIf { it != C.TIME_UNSET && it > 0 }?.let { length = it; loadSegments() } }
                         Player.STATE_ENDED -> onEnded()
                     }
                 }
@@ -142,6 +143,7 @@ class PlayerController(
             if (released) return
             time = player.currentPosition
             if (time > 0) lastGoodTime = time
+            if (segments.isNotEmpty()) updateSkip(time)
             main.postDelayed(this, 500)
         }
     }
@@ -221,8 +223,8 @@ class PlayerController(
         val http = OkHttpDataSource.Factory(client).setUserAgent(ua)
             .setDefaultRequestProperties(headers.filterKeys { !it.equals("User-Agent", true) })
         val factory = DefaultDataSource.Factory(appContext, http)
-        val subs = subtitles.filter { it.url == selectedSubtitle }.map { s ->
-            MediaItem.SubtitleConfiguration.Builder(Uri.parse(s.url)).setMimeType(subtitleMime(s.url)).setLabel(s.lang)
+        val subs = listOfNotNull(subtitleUri).map { u ->
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(u)).setMimeType(subtitleMime(u)).setLabel(subtitleLabel).setId("goat-ext")
                 .setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
         }
         val hls = link.isM3u8 || link.type == ExtractorLinkType.M3U8 || url.substringBefore('?').endsWith(".m3u8") ||
@@ -305,7 +307,12 @@ class PlayerController(
     }
 
     /** Where the next-episode countdown starts: 20 s before the end. */
-    fun countdownStart(): Long? = if (isLive || next == null || length <= 0) null else (length - 20_000).coerceAtLeast(0)
+    /** Where the next-episode countdown starts: at the credits if known (AniSkip), else 20 s before the end. */
+    fun countdownStart(): Long? {
+        if (next == null || isLive || length < 5 * 60_000) return null
+        val credits = segments.firstOrNull { it.kind == com.goat.home.cs.SkipTimes.Kind.CREDITS && it.start > length / 2 && it.start < length - 5000 }
+        return credits?.start ?: (length - 20_000)
+    }
 
     /** The video qualities in this source (an HLS/DASH stream with several), and the one pinned (-1 = automatic). */
     fun qualities(): List<TrackInfo> = tracksOf(C.TRACK_TYPE_VIDEO).map { (g, i) ->
@@ -340,9 +347,10 @@ class PlayerController(
     fun seekBy(ms: Long) {
         if (isLive) return
         val to = (player.currentPosition + ms).coerceIn(0, if (length > 0) length else Long.MAX_VALUE)
+        lastSeekAt = android.os.SystemClock.elapsedRealtime()
         player.seekTo(to); time = to
     }
-    fun seekTo(ms: Long) { if (!isLive) { player.seekTo(ms); time = ms } }
+    fun seekTo(ms: Long) { if (!isLive) { lastSeekAt = android.os.SystemClock.elapsedRealtime(); player.seekTo(ms); time = ms } }
 
     // ---- tracks
 
@@ -363,8 +371,9 @@ class PlayerController(
     fun audioTracks() = tracksOf(C.TRACK_TYPE_AUDIO).mapIndexed { n, (g, i) -> TrackInfo(idOf(g, i), "${n + 1}. " + nameOf(g, i, n + 1)) }
     fun audioTrack() = tracksOf(C.TRACK_TYPE_AUDIO).firstOrNull { (g, i) -> g.isTrackSelected(i) }?.let { (g, i) -> idOf(g, i) } ?: -1
     fun setAudio(id: Int) = select(C.TRACK_TYPE_AUDIO, id)
+    /** The video's own subtitles (not the file added by the player, which the menu lists by name). */
     fun subtitleTracks() = listOf(TrackInfo(-1, "Off")) +
-        tracksOf(C.TRACK_TYPE_TEXT).mapIndexed { n, (g, i) -> TrackInfo(idOf(g, i), nameOf(g, i, n + 1)) }
+        tracksOf(C.TRACK_TYPE_TEXT).filter { (g, i) -> g.getTrackFormat(i).id?.contains("goat-ext") != true }.mapIndexed { n, (g, i) -> TrackInfo(idOf(g, i), nameOf(g, i, n + 1)) }
     fun subtitleTrack() = if (player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)) -1
         else tracksOf(C.TRACK_TYPE_TEXT).firstOrNull { (g, i) -> g.isTrackSelected(i) }?.let { (g, i) -> idOf(g, i) } ?: -1
     fun setSubtitle(id: Int) = select(C.TRACK_TYPE_TEXT, id)
@@ -377,13 +386,175 @@ class PlayerController(
             .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, id % 1000)).build()
     }
 
+    /** The subtitle file shown (after the clean-up) and its name. */
+    private var subtitleUri: String? = null
+    private var subtitleLabel: String? = null
+    /** Subtitle files added while watching (online, translated): (file, name). */
+    val addedFiles = mutableStateListOf<Pair<java.io.File, String>>()
+    /** "Translating to Hindi…" while a translation runs. */
+    var translating by mutableStateOf<String?>(null)
+        private set
+
     /** Shows one of the extension's subtitle files: the source reopens where it was, with the file added. */
     fun addSubtitle(s: SubtitleFile) {
         selectedSubtitle = s.url
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
-        lastGoodTime = player.currentPosition
-        current?.let { play(it) }
+        showSubtitle(s.url, s.lang, null)
+    }
+
+    fun selectFile(file: java.io.File) {
+        selectedSubtitle = file.absolutePath
+        showSubtitle(file.absolutePath, addedFiles.firstOrNull { it.first == file }?.second, null)
+    }
+
+    /** Subtitles off. */
+    fun subtitlesOff() { selectedSubtitle = null; setSubtitle(-1) }
+
+    /** Shows the selected subtitle file again (Subtitle style → its clean-up changed). */
+    fun reloadSubtitle() {
+        val sel = selectedSubtitle ?: return
+        subtitles.firstOrNull { it.url == sel }?.let { addSubtitle(it); return }
+        addedFiles.firstOrNull { it.first.absolutePath == sel }?.let { selectFile(it.first) }
+    }
+
+    /** Adds a subtitle file to the player, cleaned first (Subtitle style: captions, ads, capitals) when it is SRT/VTT. */
+    private fun showSubtitle(source: String, label: String?, headers: Map<String, String>?) {
+        val direct = if (source.startsWith("/")) Uri.fromFile(java.io.File(source)).toString() else source
+        val wanted = selectedSubtitle
+        scope.launch {
+            val clean = SubtitleStyle.currentClean()
+            val file = if (!clean.active) null else runCatching { cleanedFile(source, headers, clean) }
+                .onFailure { android.util.Log.w("GoatHome", "subtitle clean-up failed", it) }.getOrNull()
+            if (selectedSubtitle != wanted || released) return@launch
+            subtitleUri = file?.let { Uri.fromFile(it).toString() } ?: direct
+            subtitleLabel = label
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+            lastGoodTime = player.currentPosition
+            current?.let { play(it) }
+        }
+    }
+
+    /** [source] cleaned with [c], cached; null when it isn't a text subtitle file. */
+    private suspend fun cleanedFile(source: String, headers: Map<String, String>?, c: SubtitleStyle.Clean): java.io.File? = withContext(Dispatchers.IO) {
+        val dir = java.io.File(App.context.cacheDir, "subtitles").apply { mkdirs() }
+        val prefix = "c-${source.hashCode().toUInt()}-${c.key}."
+        dir.listFiles()?.firstOrNull { it.name.startsWith(prefix) && it.length() > 0 }?.let { return@withContext it }
+        val bytes = when {
+            source.startsWith("/") -> java.io.File(source).readBytes()
+            source.startsWith("file:") -> java.io.File(Uri.parse(source).path!!).readBytes()
+            else -> {
+                val h = headers ?: listOfNotNull(current?.referer?.takeIf { it.isNotBlank() }?.let { "Referer" to it }).toMap()
+                val r = app.get(source, headers = h, timeout = 20)
+                if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
+                r.body.bytes()
+            }
+        }
+        val text = SubtitleStyle.decode(bytes)
+        if (!text.contains("-->")) return@withContext null
+        val out = SubtitleStyle.clean(text, c)
+        val ext = if (out.trimStart().startsWith("WEBVTT")) "vtt" else "srt"
+        java.io.File(dir, prefix + ext).apply { writeText(out) }
+    }
+
+    /** Online subtitles (OpenSubtitles, no account): downloads [r] and shows it. */
+    fun addOnlineSubtitle(r: com.goat.home.cs.OnlineSubtitles.Result) {
+        App.toast("Downloading ${r.languageName} subtitles…")
+        scope.launch {
+            runCatching { com.goat.home.cs.OnlineSubtitles.download(r) }
+                .onSuccess { addSubtitleFile(it, r.languageName) }
+                .onFailure { e -> if (e !is kotlinx.coroutines.CancellationException) App.toast("Couldn't download the subtitles: ${e.message}") }
+        }
+    }
+
+    fun addSubtitleFile(file: java.io.File, name: String = file.name) {
+        if (addedFiles.none { it.first == file }) addedFiles += file to name
+        selectedSubtitle = file.absolutePath
+        showSubtitle(file.absolutePath, name, null)
+    }
+
+    /** The subtitles a translation would start from: the ones showing, else the extension's first. */
+    fun translateSourceName(): String? {
+        val sel = selectedSubtitle
+        addedFiles.firstOrNull { it.first.absolutePath == sel }?.let { return it.second }
+        subtitles.firstOrNull { it.url == sel }?.let { return it.lang }
+        return subtitles.firstOrNull()?.lang ?: addedFiles.firstOrNull()?.second
+    }
+
+    private suspend fun translateSourceFile(): java.io.File? = withContext(Dispatchers.IO) {
+        val sel = selectedSubtitle
+        addedFiles.firstOrNull { it.first.absolutePath == sel }?.let { return@withContext it.first }
+        val sub = subtitles.firstOrNull { it.url == sel } ?: subtitles.firstOrNull() ?: return@withContext addedFiles.firstOrNull()?.first
+        if (sub.url.startsWith("file:")) return@withContext java.io.File(Uri.parse(sub.url).path!!)
+        val h = sub.headers ?: listOfNotNull(current?.referer?.takeIf { it.isNotBlank() }?.let { "Referer" to it }).toMap()
+        val r = app.get(sub.url, headers = h, timeout = 30)
+        if (!r.isSuccessful) throw java.io.IOException("Couldn't download the subtitles (HTTP ${r.code})")
+        java.io.File.createTempFile("sub", ".srt", App.context.cacheDir).apply { writeText(SubtitleStyle.decode(r.body.bytes())) }
+    }
+
+    /** Translates the subtitles showing (or the extension's first) into [lang], with Google's translation. */
+    fun translateSubtitles(lang: String) {
+        val name = com.goat.home.cs.SubtitleTranslator.languageName(lang)
+        val from = translateSourceName() ?: return
+        translating = name
+        App.toast("Translating subtitles to $name…")
+        scope.launch {
+            try {
+                val src = translateSourceFile() ?: throw java.io.IOException("No subtitles to translate")
+                val out = com.goat.home.cs.SubtitleTranslator.translateFile(src, lang, java.io.File(App.context.cacheDir, "subtitles"))
+                addSubtitleFile(out, "$from → $name")
+                App.toast("Subtitles: $name (translated)")
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                App.toast("Couldn't translate: ${t.message ?: t}")
+            } finally {
+                translating = null
+            }
+        }
+    }
+
+    // ---- skip intro / recap / credits (anime, AniSkip)
+
+    var segments by mutableStateOf<List<com.goat.home.cs.SkipTimes.Segment>>(emptyList())
+        private set
+    var activeSegment by mutableStateOf<com.goat.home.cs.SkipTimes.Segment?>(null)
+        private set
+    private var segmentsRequested = false
+    private val autoSkipped = mutableSetOf<com.goat.home.cs.SkipTimes.Segment>()
+
+    private fun loadSegments() {
+        if (segmentsRequested || isLive || length <= 0 || !com.goat.home.cs.SkipTimes.applies(response)) return
+        if (!Settings.skipButtons && !Settings.autoSkip && !Settings.autoPlayNext) return
+        segmentsRequested = true
+        scope.launch { segments = runCatching { com.goat.home.cs.SkipTimes.forEpisode(response, playable.episode, length) }.getOrDefault(emptyList()) }
+    }
+
+    private fun updateSkip(t: Long) {
+        val seg = segments.firstOrNull { t >= it.start && t < it.end - 1000 }
+        if (seg != null && Settings.autoSkip && seg !in autoSkipped) {
+            autoSkipped += seg
+            seekTo(seg.end)
+            activeSegment = null
+            return
+        }
+        activeSegment = seg?.takeIf { Settings.skipButtons }
+    }
+
+    fun skipSegment() { activeSegment?.let { seekTo(it.end) }; activeSegment = null }
+
+    // ---- "your internet seems too slow"
+
+    var slowWarning by mutableStateOf(false)
+    private val stalls = ArrayDeque<Long>()
+    private var slowWarningShown = false
+    private var lastSeekAt = 0L
+
+    /** Counts a pause to load mid-video; three within two minutes means the connection can't keep up. */
+    private fun stalled() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastSeekAt < 4000) return
+        stalls.addLast(now)
+        while (stalls.isNotEmpty() && now - stalls.first() > 120_000) stalls.removeFirst()
+        if (stalls.size >= 3 && !slowWarningShown) { slowWarning = true; slowWarningShown = true }
     }
 
     // ---- progress
