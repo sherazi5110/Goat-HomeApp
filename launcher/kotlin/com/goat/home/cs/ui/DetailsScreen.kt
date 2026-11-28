@@ -205,7 +205,7 @@ private fun Details(api: MainAPI, r: LoadResponse) {
                     item(key = "cast") {
                         Column(Modifier.padding(top = 24.dp)) {
                             SectionTitle("Cast", Modifier.padding(horizontal = edge))
-                            LazyRow(Modifier.stopAtRowEnd(), contentPadding = PaddingValues(horizontal = edge, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            TvRow(Modifier.stopAtRowEnd(), contentPadding = PaddingValues(horizontal = edge, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 items(cast.take(30)) { a ->
                                     Column(Modifier.width(104.dp).card(RoundedCornerShape(12.dp)) { Nav.open(Screen.Search(api.name, a.actor.name)) },
                                         horizontalAlignment = Alignment.CenterHorizontally) {
@@ -238,7 +238,7 @@ private fun Details(api: MainAPI, r: LoadResponse) {
                     item(key = "recs") {
                         Column(Modifier.padding(top = 24.dp)) {
                             SectionTitle("More like this", Modifier.padding(horizontal = edge))
-                            LazyRow(Modifier.stopAtRowEnd(), contentPadding = PaddingValues(horizontal = edge, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            TvRow(Modifier.stopAtRowEnd(), contentPadding = PaddingValues(horizontal = edge, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 uniqueItems(recs, key = { it.url }) { item -> PosterCard(item, 140.dp) { openTitle(item) } }
                             }
                         }
@@ -305,7 +305,7 @@ private fun ActionButton(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 /** Season (or dub) chips; the selected one is filled, each shows its episode count. */
 @Composable
 private fun Chips(labels: List<Pair<String, Int?>>, selected: Int, edge: Dp, onSelect: (Int) -> Unit) {
-    LazyRow(Modifier.stopAtRowEnd(), contentPadding = PaddingValues(horizontal = edge, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    TvRow(Modifier.stopAtRowEnd(), contentPadding = PaddingValues(horizontal = edge, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(labels.size) { i ->
             val shape = RoundedCornerShape(50)
             val (label, count) = labels[i]

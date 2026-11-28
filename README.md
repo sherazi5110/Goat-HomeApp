@@ -38,6 +38,8 @@ Each installed extension opens **like its own app**:
 - **Search** inside that extension only.
 - **My list**, **History** (with Remove and Clear history) and **Continue watching**.
 - **Hold OK on a poster** for *More info*, *Add to / Remove from My list* or *Hide this title*. Hidden titles come back in Settings → Hidden titles.
+- **With a mouse or air mouse:** the wheel scrolls the page; point at a row and **‹ ›** appear at its ends to move it sideways. A click is always a click; a poster's menu opens with the right button or by holding the left one for a second.
+- **Slow extensions:** rows show as soon as they arrive, the page says how long it has been waiting, and it keeps loading if you go back, so the rows are there when you return.
 - **Profiles per extension:** each extension can use a different profile ("Dad" in one, "Kids" in another). Each profile has its own Continue watching, My list, history, watched marks and catalogue layout.
 
 ### Title page and sources

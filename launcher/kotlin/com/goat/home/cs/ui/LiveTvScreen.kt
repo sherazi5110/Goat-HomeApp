@@ -299,7 +299,7 @@ private fun LiveContent(all: List<LiveTv.Channel>, now: Long, guideVersion: Int,
                         .background(Palette.surfaceHigh, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 6.dp))
                 }
             }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+            TvRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
                 if (countries.size >= 2) item {
                     Box {
                         Text("🌍 " + (country?.let { LiveTv.countryName(it) } ?: "All countries") + " ▾", style = MaterialTheme.typography.labelMedium, modifier = Modifier

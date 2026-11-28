@@ -164,7 +164,7 @@ fun SourcesPanel(all: List<ExtractorLink>, currentUrl: String?, searching: Boole
                     unfocusedBorderColor = Color.Transparent, focusedBorderColor = Palette.accent),
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp).focusRequester(searchFocus)
                     .focusProperties { down = if (chips.isNotEmpty()) chipsFocus else top })
-            if (chips.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 10.dp),
+            if (chips.isNotEmpty()) TvRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 10.dp),
                 modifier = Modifier.focusRequester(chipsFocus).focusProperties { up = searchFocus; down = top }.focusGroup()) {
                 // Keyed by name: chips arriving with new sources don't change the one you're on.
                 items(chips, key = { it }) { tag ->

@@ -43,6 +43,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
@@ -146,13 +148,18 @@ fun Modifier.card(
     var focused by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (focused) focusScale else 1f, label = "focus")
     this
-        .graphicsLayer { scaleX = scale; scaleY = scale }
+        // Grows when selected only in how it's drawn: its size for scrolling stays the same, so the page doesn't move.
+        .drawWithContent {
+            if (scale == 1f) drawContent()
+            else withTransform({ scale(scale, scale, center) }) { this@drawWithContent.drawContent() }
+        }
         .onFocusChanged {
             focused = it.isFocused
             if (it.isFocused) onFocus?.invoke()
         }
         .then(if (focused) Modifier.border(3.dp, Color.White, shape) else Modifier)
         .clip(shape)
+        .mouseClicks(onClick, onLongClick)
         .combinedClickable(onLongClick = onLongClick, onClick = onClick)
 }
 

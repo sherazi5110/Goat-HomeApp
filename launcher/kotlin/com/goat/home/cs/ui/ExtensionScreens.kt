@@ -72,12 +72,51 @@ import com.goat.home.cs.PluginManager
 import com.goat.home.cs.Titles
 import com.goat.home.cs.WatchEntry
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.debounce
 
-/** The loaded rows of each extension (per profile), kept while Goat Home runs, so going back to a catalogue is instant. */
-internal object HomeCache {
-    val rows = HashMap<String, List<Engine.HomeSection>>()
-    init { Catalogs.onChange { synchronized(rows) { rows.clear() } } }
+/**
+ * Each extension's catalogue (per profile), loaded in the background and kept while Goat Home runs. Leaving the page
+ * doesn't stop a slow extension: coming back shows the rows that have come in so far and goes on from there, and a
+ * finished catalogue opens at once.
+ */
+internal object HomeLoads {
+    class Load(val expected: Int) {
+        val started = System.currentTimeMillis()
+        val sections = androidx.compose.runtime.mutableStateListOf<Engine.HomeSection>()
+        var done by androidx.compose.runtime.mutableStateOf(false)
+        var job: kotlinx.coroutines.Job? = null
+    }
+
+    private val loads = HashMap<String, Load>()
+    init { Catalogs.onChange { clear() } }
+
+    /** Goes up when the loads are thrown away (rows edited), so open pages start a new one. */
+    var generation by androidx.compose.runtime.mutableIntStateOf(0)
+        private set
+
+    fun clear() {
+        synchronized(loads) { loads.values.forEach { it.job?.cancel() }; loads.clear() }
+        generation++
+    }
+
+    /** The load of [key] (profile | extension): the one under way or finished, else a new one. Call on the main thread. */
+    fun get(key: String, api: MainAPI): Load = synchronized(loads) {
+        loads[key]?.takeIf { !(it.done && it.sections.isEmpty()) && (it.done || it.job?.isActive == true) }
+            ?: Load(Catalogs.enabled(api).size).also { load ->
+                loads[key] = load
+                load.job = com.goat.home.cs.App.scope.launch(kotlinx.coroutines.Dispatchers.Main) {
+                    android.util.Log.i("GoatHome", "${api.name}: loading its catalogue (${load.expected} rows)")
+                    Engine.home(listOf(api)).collect { s ->
+                        val i = load.sections.indexOfFirst { it.order > s.order }.let { if (it == -1) load.sections.size else it }
+                        load.sections.add(i, s)
+                    }
+                    load.done = true
+                    android.util.Log.i("GoatHome", "${api.name}: catalogue loaded, ${load.sections.size} rows in " +
+                        "${System.currentTimeMillis() - load.started} ms" + (Engine.homeErrors[api.name]?.let { " · last error: $it" } ?: ""))
+                }
+            }
+    }
 }
 
 /** Waits (briefly) for an extension that is still loading, e.g. right after the projector started. */
