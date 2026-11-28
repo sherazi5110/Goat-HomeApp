@@ -52,6 +52,9 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -63,6 +66,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -101,7 +105,7 @@ import kotlin.math.abs
 
 private enum class Sheet(val title: String) {
     SOURCES("Sources"), SUBTITLES("Subtitles"), SUB_STYLE("Subtitle style"), AUDIO("Audio"), BOOST("Volume boost"),
-    SPEED("Speed"), QUALITY("Quality")
+    SPEED("Speed"), QUALITY("Quality"), ENGINE("Player engine")
 }
 
 fun Context.findActivity(): Activity? = when (this) {
@@ -242,7 +246,7 @@ fun PlayerScreen(screen: Screen.Player) {
                 AnimatedVisibility(controls, Modifier.align(Alignment.TopEnd), enter = fadeIn(), exit = fadeOut()) {
                     RoundIcon(Icons.Filled.Lock, "Unlock", Modifier.padding(24.dp)) { locked = false; poke++ }
                 }
-            } else AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut()) {
+            } else AnimatedVisibility(controls && !inPip(), enter = fadeIn(), exit = fadeOut()) {
                 Controls(c, screen, sheetOpen = sheet != null, onSheet = { sheet = it }, onLock = { locked = true; poke++ }, poke = { poke++ })
             }
             if (countdownLeft > 0) NextEpisodeCard(c, countdownLeft, Modifier.align(Alignment.BottomEnd).padding(end = 36.dp, bottom = 120.dp),
@@ -263,6 +267,7 @@ fun PlayerScreen(screen: Screen.Player) {
 
         sheet?.let { s ->
             if (s == Sheet.SOURCES) SourcesPanel(c) { sheet = null }
+            else if (s == Sheet.SUB_STYLE) SubtitleStylePanel(Modifier.align(Alignment.CenterEnd), onStyle = { styleVersion++ }) { sheet = null }
             else SheetPanel(s, c, Modifier.align(Alignment.CenterEnd), onOpen = { sheet = it }, onStyle = { styleVersion++ }) { sheet = null }
         }
     }
@@ -296,6 +301,34 @@ private fun Controls(c: PlayerController, screen: Screen.Player, sheetOpen: Bool
                 val sub = listOfNotNull(screen.playable.label.takeIf { c.playables.size > 1 }, c.current?.name, c.measured?.let { "actual $it" }).joinToString(" · ")
                 if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, maxLines = 1)
             }
+            val ctx = LocalContext.current
+            // Rotation: landscape, portrait (vertical videos) or as the device is held.
+            RoundIcon(Icons.Filled.ScreenRotation, "Rotate") {
+                val a = ctx.findActivity()
+                val next = when (a?.requestedOrientation) {
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE ->
+                        android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+                    else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                }
+                a?.requestedOrientation = next
+                com.goat.home.cs.App.toast(when (next) {
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT -> "Portrait"
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER -> "Rotates with the device"
+                    else -> "Landscape"
+                })
+                poke()
+            }
+            // Picture in picture: the video keeps playing in a small window.
+            if (ctx.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+                RoundIcon(Icons.Filled.PictureInPictureAlt, "Picture in picture", Modifier.padding(start = 8.dp)) {
+                    runCatching {
+                        ctx.findActivity()?.enterPictureInPictureMode(android.app.PictureInPictureParams.Builder()
+                            .setAspectRatio(android.util.Rational(16, 9)).build())
+                    }.onFailure { com.goat.home.cs.App.toast("Picture in picture isn't available here") }
+                }
+            }
+            Spacer(Modifier.width(8.dp))
             RoundIcon(Icons.Filled.LockOpen, "Lock touch") { onLock() }
             val ends = if (c.length > 0 && !c.isLive) " · ends ${timeFormat.format(Date(now + ((c.length - c.time) / c.speed).toLong()))}" else ""
             Text(timeFormat.format(Date(now)) + ends, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 12.dp))
@@ -332,14 +365,20 @@ private fun Controls(c: PlayerController, screen: Screen.Player, sheetOpen: Bool
                 )
                 Text(clock(c.length / 1000.0), style = MaterialTheme.typography.titleSmall)
             }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                BarButton(Icons.AutoMirrored.Filled.List, "Sources (${c.links.size})") { onSheet(Sheet.SOURCES) }
-                BarButton(Icons.Filled.ClosedCaption, "Subtitles") { onSheet(Sheet.SUBTITLES) }
-                BarButton(Icons.Filled.Translate, "Audio") { onSheet(Sheet.AUDIO) }
-                if (c.qualities().size > 1) BarButton(Icons.Filled.HighQuality, c.qualityLabel) { onSheet(Sheet.QUALITY) }
-                BarButton(Icons.Filled.Speed, "${c.speed}×") { onSheet(Sheet.SPEED) }
-                BarButton(Icons.Filled.AspectRatio, c.zoomLabel) { c.cycleZoom(); poke() }
-                c.next?.let { n -> BarButton(Icons.Filled.SkipNext, "Next: ${n.label}") { Nav.replace(Screen.Player(c.api, c.response, n)) } }
+            // Spread across the screen; on a narrow screen the row scrolls instead of squeezing.
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val narrow = maxWidth < 760.dp
+                Row(Modifier.fillMaxWidth().then(if (narrow) Modifier.horizontalScroll(rememberScrollState()) else Modifier),
+                    horizontalArrangement = if (narrow) Arrangement.spacedBy(2.dp) else Arrangement.SpaceBetween) {
+                    BarButton(Icons.AutoMirrored.Filled.List, "Sources") { onSheet(Sheet.SOURCES) }
+                    BarButton(Icons.Filled.ClosedCaption, "Subtitles") { onSheet(Sheet.SUBTITLES) }
+                    BarButton(Icons.Filled.Translate, "Audio") { onSheet(Sheet.AUDIO) }
+                    BarButton(Icons.Filled.HighQuality, c.qualityLabel) { onSheet(Sheet.QUALITY) }
+                    BarButton(Icons.Filled.Memory, "ExoPlayer") { onSheet(Sheet.ENGINE) }
+                    BarButton(Icons.Filled.Speed, "${c.speed}×") { onSheet(Sheet.SPEED) }
+                    BarButton(Icons.Filled.AspectRatio, c.zoomLabel) { c.cycleZoom(); poke() }
+                    c.next?.let { n -> BarButton(Icons.Filled.SkipNext, "Next episode") { Nav.replace(Screen.Player(c.api, c.response, n)) } }
+                }
             }
         }
     }
@@ -496,7 +535,7 @@ private fun SheetPanel(sheet: Sheet, c: PlayerController, modifier: Modifier, on
                 c.subtitles.forEach { s -> add(Option(s.lang, "From ${c.api.name}", s.url == c.selectedSubtitle) { c.addSubtitle(s); onClose() }) }
                 add(Option("Subtitle style", "Size, colour, font, outline, background, position", false) { onOpen(Sheet.SUB_STYLE) })
             }
-            Sheet.SUB_STYLE -> buildList {
+            Sheet.SUB_STYLE -> if (true) emptyList() else buildList {
                 val s = Settings
                 fun <T> next(list: List<Pair<T, String>>, v: T): T = list[(list.indexOfFirst { it.first == v } + 1) % list.size].first
                 add(Option("Size: " + SubtitleStyle.label(SubtitleStyle.sizes, s.subtitleSize), null, false) { style { s.subtitleSize = next(SubtitleStyle.sizes, s.subtitleSize) } })
@@ -519,6 +558,7 @@ private fun SheetPanel(sheet: Sheet, c: PlayerController, modifier: Modifier, on
                 Option("Volume boost: ${c.boost}%", "Louder than the device's maximum, for quiet streams", c.boost > 100) { onOpen(Sheet.BOOST) }
             Sheet.BOOST -> listOf(100, 125, 150, 175, 200).map { v -> Option("$v%", if (v == 100) "Normal" else "Louder (may distort)", v == c.boost) { c.changeBoost(v); onClose() } }
             Sheet.SPEED -> listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).map { r -> Option("$r×", if (r == 1f) "Normal" else null, r == c.speed) { c.setRate(r); onClose() } }
+            Sheet.ENGINE -> listOf(Option("ExoPlayer (playing)", "What the official CloudStream app uses: extensions are made for it", true) { onClose() })
             Sheet.QUALITY -> listOf(Option("Auto", "Changes with your connection", c.quality == -1) { c.pickQuality(-1); onClose() }) +
                 c.qualities().map { q -> Option(q.name, null, q.id == c.quality) { c.pickQuality(q.id); onClose() } }
         }
@@ -547,4 +587,102 @@ private fun SheetPanel(sheet: Sheet, c: PlayerController, modifier: Modifier, on
             }
         }
     }
+}
+
+/**
+ * Subtitle style, as in Stream Goat: a preview, then size, colour, font, bold, edge, background and height as chips.
+ * Changes show on the video at once.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SubtitleStylePanel(modifier: Modifier, onStyle: () -> Unit, onClose: () -> Unit) {
+    var v by remember { mutableIntStateOf(0) }
+    fun change(block: () -> Unit) { block(); v++; onStyle() }
+    val s = Settings
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(30); runCatching { first.requestFocus() } }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).pointerInput(Unit) { detectTapGestures { onClose() } })
+    Column(modifier.fillMaxHeight().width(480.dp).background(Palette.surface.copy(alpha = 0.97f), RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp))
+        .pointerInput(Unit) { detectTapGestures { } }.padding(horizontal = 22.dp, vertical = 16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Subtitle style", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+            PillButton("Done", null, primary = false, compact = true) { onClose() }
+        }
+        // The preview, drawn with the chosen look.
+        key(v) {
+            Box(Modifier.padding(vertical = 12.dp).fillMaxWidth().height(110.dp)
+                .background(Brush.verticalGradient(listOf(Color(0xFF2B3440), Color(0xFF151A20))), RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.BottomCenter) {
+                val col = Color(0xFF000000 or SubtitleStyle.rgb(s.subtitleColor).toLong())
+                val size = when (s.subtitleSize) { "TINY" -> 12; "SMALL" -> 14; "LARGE" -> 20; "HUGE" -> 24; else -> 17 }
+                val family = when (s.subtitleFont) { "SERIF" -> androidx.compose.ui.text.font.FontFamily.Serif; "MONO" -> androidx.compose.ui.text.font.FontFamily.Monospace
+                    else -> androidx.compose.ui.text.font.FontFamily.SansSerif }
+                val shadow = when (s.subtitleEdge) {
+                    "NONE" -> null
+                    "SHADOW" -> androidx.compose.ui.graphics.Shadow(Color.Black, androidx.compose.ui.geometry.Offset(3f, 3f), 4f)
+                    else -> androidx.compose.ui.graphics.Shadow(Color.Black, androidx.compose.ui.geometry.Offset(0f, 0f), 6f)
+                }
+                Text("[door creaks]\nIs anyone there? I heard something.", color = col, fontSize = androidx.compose.ui.unit.TextUnit(size.toFloat(), androidx.compose.ui.unit.TextUnitType.Sp),
+                    fontFamily = family, fontWeight = if (s.subtitleBold) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    style = androidx.compose.ui.text.TextStyle(shadow = shadow),
+                    modifier = Modifier.padding(bottom = (10 + s.subtitleHeight * 14).dp)
+                        .then(if (s.subtitleBackground) Modifier.background(Color.Black.copy(alpha = s.subtitleBackgroundOpacity / 100f)) else Modifier)
+                        .padding(horizontal = 6.dp, vertical = 2.dp))
+            }
+        }
+        Text("Changes show on the video at once and are kept for every video.", style = MaterialTheme.typography.bodySmall)
+        LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+            item {
+                key(v) {
+                    StyleChips("Size", SubtitleStyle.sizes, s.subtitleSize, Modifier.focusRequester(first)) { change { s.subtitleSize = it } }
+                    StyleChips("Text colour", SubtitleStyle.colors, s.subtitleColor, dots = true) { change { s.subtitleColor = it } }
+                    StyleChips("Font", SubtitleStyle.fonts, s.subtitleFont) { change { s.subtitleFont = it } }
+                    SwitchRow("Bold", "Thicker letters", s.subtitleBold) { on -> change { s.subtitleBold = on } }
+                    StyleChips("Edge", SubtitleStyle.edges, s.subtitleEdge) { change { s.subtitleEdge = it } }
+                    SwitchRow("Background box", "A box behind the text", s.subtitleBackground) { on -> change { s.subtitleBackground = on } }
+                    if (s.subtitleBackground) StyleChips("Box darkness", SubtitleStyle.opacities.map { it.first.toString() to it.second },
+                        s.subtitleBackgroundOpacity.toString()) { change { s.subtitleBackgroundOpacity = it.toInt() } }
+                    StyleChips("Height on screen", SubtitleStyle.heights.map { it.first.toString() to it.second }, s.subtitleHeight.toString()) {
+                        change { s.subtitleHeight = it.toInt() }
+                    }
+                    Row(Modifier.padding(top = 14.dp)) {
+                        PillButton("Reset to default", null, primary = false, compact = true) {
+                            change {
+                                s.subtitleSize = "NORMAL"; s.subtitleColor = "#ffffff"; s.subtitleFont = "DEFAULT"; s.subtitleBold = false
+                                s.subtitleEdge = "OUTLINE"; s.subtitleBackground = false; s.subtitleBackgroundOpacity = 60; s.subtitleHeight = 0
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun StyleChips(title: String, options: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, dots: Boolean = false, onPick: (String) -> Unit) {
+    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
+    androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { (value, label) ->
+            val on = value == selected
+            Row(Modifier.card(RoundedCornerShape(50)) { onPick(value) }
+                .then(if (on) Modifier.border(1.5.dp, Palette.accent, RoundedCornerShape(50)) else Modifier)
+                .background(Palette.surfaceHigh, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (dots) Box(Modifier.padding(end = 8.dp).size(14.dp).background(Color(0xFF000000 or SubtitleStyle.rgb(value).toLong()), CircleShape))
+                Text(label, style = MaterialTheme.typography.labelLarge)
+                if (on) Icon(Icons.Filled.Check, null, tint = Palette.accent, modifier = Modifier.padding(start = 6.dp).size(16.dp))
+            }
+        }
+    }
+}
+
+/** In picture in picture: only the video, no controls. */
+@Composable
+private fun inPip(): Boolean {
+    val ctx = LocalContext.current
+    androidx.compose.ui.platform.LocalConfiguration.current  // read so this recomposes when the window changes
+    return ctx.findActivity()?.isInPictureInPictureMode == true
 }

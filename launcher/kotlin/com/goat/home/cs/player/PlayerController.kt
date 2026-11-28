@@ -359,7 +359,8 @@ class PlayerController(
             .joinToString(" · ").ifBlank { "Track $n" }
     }
 
-    fun audioTracks() = tracksOf(C.TRACK_TYPE_AUDIO).mapIndexed { n, (g, i) -> TrackInfo(idOf(g, i), nameOf(g, i, n + 1)) }
+    /** Numbered like the official app: "1. English", "2. Hindi · 5.1". */
+    fun audioTracks() = tracksOf(C.TRACK_TYPE_AUDIO).mapIndexed { n, (g, i) -> TrackInfo(idOf(g, i), "${n + 1}. " + nameOf(g, i, n + 1)) }
     fun audioTrack() = tracksOf(C.TRACK_TYPE_AUDIO).firstOrNull { (g, i) -> g.isTrackSelected(i) }?.let { (g, i) -> idOf(g, i) } ?: -1
     fun setAudio(id: Int) = select(C.TRACK_TYPE_AUDIO, id)
     fun subtitleTracks() = listOf(TrackInfo(-1, "Off")) +

@@ -82,6 +82,8 @@
         <activity
             android:name=".cs.CsActivity"
             android:exported="true"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
             android:theme="@style/Cs"
             android:launchMode="singleTask"
             android:taskAffinity="com.goat.home.cs"

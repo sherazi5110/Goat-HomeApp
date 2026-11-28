@@ -830,6 +830,92 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
         }
     }
 
+    /** Shows the logo [url] on tile [t] in place of its name (and icon). */
+    private void tileLogo(final FrameLayout t, String url, int tw) {
+        Img.load(this, url, tw, b -> {
+            if (b == null) return;
+            ImageView iv = V.image(this, ImageView.ScaleType.FIT_CENTER);
+            iv.setImageBitmap(b);
+            iv.setPadding(V.dp(12), V.dp(9), V.dp(12), V.dp(9));
+            for (int i = 0; i < t.getChildCount(); i++) {
+                View c = t.getChildAt(i);
+                if (c instanceof TextView || c instanceof LinearLayout) c.setVisibility(View.GONE);
+            }
+            t.addView(iv, 0, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
+        });
+    }
+
+    /** The logo [url] in the hero (in place of the title) for the hero shown now ([key]). */
+    private void heroLogo(final Object key, String url) {
+        if (TextUtils.isEmpty(url) || key == null || !key.equals(heroKey)) return;
+        final int token = heroToken;
+        Img.load(this, url, V.dp(420), bm -> {
+            if (token != heroToken || bm == null) return;
+            heroLogo.setImageBitmap(bm);
+            heroLogo.setVisibility(View.VISIBLE);
+            heroTitle.setVisibility(View.GONE);
+        });
+    }
+
+    /** A banner drawn from a logo: the logo large on the right, on a glow of its own colour fading to black. */
+    private void wallLogo(final Object key, String url) {
+        if (TextUtils.isEmpty(url) || key == null || !key.equals(heroKey)) return;
+        final int token = heroToken;
+        Img.load(this, url, 900, logo -> {
+            if (token != heroToken || logo == null) return;
+            U.IO.execute(() -> {
+                final android.graphics.Bitmap bm = logoBanner(logo);
+                U.MAIN.post(() -> {
+                    if (token != heroToken) return;
+                    if (wall != null) { wall.show(bm); if (root.getBackground() != null) root.setBackground(null); }
+                    if (artMode() && prefs.getBoolean("art_colours", true)) {
+                        final Integer c = ArtColor.extract(logo);
+                        U.MAIN.postDelayed(() -> { if (token == heroToken) setAccent(c); }, 750);
+                    }
+                });
+            });
+        });
+    }
+
+    static android.graphics.Bitmap logoBanner(android.graphics.Bitmap logo) {
+        final int w = WALL_W, h = WALL_W * 9 / 16;
+        android.graphics.Bitmap out = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(out);
+        Integer col = ArtColor.extract(logo);
+        int glow = col == null ? 0xFF1B2A6B : col;
+        c.drawColor(0xFF05060A);
+        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new android.graphics.RadialGradient(w * 0.68f, h * 0.45f, w * 0.62f,
+                new int[] {U.mix(glow, 0xFF000000, 0.35f), U.mix(glow, 0xFF000000, 0.8f), 0xFF05060A}, new float[] {0f, 0.55f, 1f},
+                android.graphics.Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, w, h, p);
+        float scale = Math.min(w * 0.42f / logo.getWidth(), h * 0.36f / logo.getHeight());
+        float lw = logo.getWidth() * scale, lh = logo.getHeight() * scale;
+        float cx = w * 0.68f, cy = h * 0.42f;
+        android.graphics.Paint lp = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG | android.graphics.Paint.ANTI_ALIAS_FLAG);
+        c.drawBitmap(logo, null, new android.graphics.RectF(cx - lw / 2, cy - lh / 2, cx + lw / 2, cy + lh / 2), lp);
+        return out;
+    }
+
+    /** Puts [art] on the backdrop for the hero shown now ([key]), when it arrives after the hero (an extension's banner). */
+    private void wallArt(final Object key, String art) {
+        if (TextUtils.isEmpty(art) || key == null || !key.equals(heroKey)) return;
+        final int token = heroToken;
+        Img.load(this, art, WALL_W, bm -> {
+            if (token != heroToken || bm == null) return;
+            if (wall != null) {
+                wall.show(bm);
+                if (root.getBackground() != null) root.setBackground(null);
+            }
+            if (artMode() && prefs.getBoolean("art_colours", true)) {
+                U.IO.execute(() -> {
+                    final Integer c = ArtColor.extract(bm);
+                    U.MAIN.postDelayed(() -> { if (token == heroToken) setAccent(c); }, 750);
+                });
+            }
+        });
+    }
+
     private void setAccent(Integer raw) {
         V.artAccent = raw == null ? null : ArtColor.asAccent(raw);
         shade.set(V.BG, raw == null ? null : ArtColor.asGlow(raw));
@@ -1088,7 +1174,8 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
 
     /** Hold OK (or long-press) on a tile: move it or hide it. */
     private void tileMenu(final String key, final String name) {
-        final String[] items = {"Move", "Move to the start", "Move to the end", "Hide from Home"};
+        final String[] items = {"Move", "Move to the start", "Move to the end", "Hide from Home",
+                "Set banner image\u2026", "Set logo\u2026", "Set intro video\u2026", "Use the default banner, logo and intro"};
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(name)
                 .setItems(items, (d, which) -> {
@@ -1103,6 +1190,20 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                             moveTile(key, which == 1 ? -1 : 1);
                             if (indexOfTile(key) == before) break;
                         }
+                    } else if (which == 4 || which == 5) {
+                        askUrl(which == 4 ? "Banner image for " + name : "Logo for " + name,
+                                which == 4 ? "A wide picture (JPG, PNG or WebP address). It shows behind Home when the tile is selected."
+                                           : "A logo with a transparent background (PNG address). It shows on Home and on the extension's page.",
+                                prefs.getString((which == 4 ? "banner_" : "logo_") + key, ""),
+                                url -> { prefs.edit().putString((which == 4 ? "banner_" : "logo_") + key, url).apply(); heroKey = null; focusTile(key); });
+                    } else if (which == 6) {
+                        askUrl("Intro video for " + name, "A direct video address (.mp4, .webm or .m3u8). It plays each time " + name
+                                        + " opens; any key or a tap skips it. YouTube page links can't play here.",
+                                prefs.getString("intro_" + key, ""), url -> prefs.edit().putString("intro_" + key, url).apply());
+                    } else if (which == 7) {
+                        prefs.edit().remove("banner_" + key).remove("logo_" + key).remove("intro_" + key).apply();
+                        heroKey = null;
+                        focusTile(key);
                     } else {
                         java.util.Set<String> h = svcHidden();
                         h.add(key);
@@ -1111,6 +1212,21 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                         Toast.makeText(this, name + " is hidden. Bring it back in Settings \u2192 Show hidden tiles.", Toast.LENGTH_LONG).show();
                     }
                 })
+                .show();
+    }
+
+    interface OnText { void done(String text); }
+
+    private void askUrl(String title, String message, String value, final OnText done) {
+        final android.widget.EditText et = new android.widget.EditText(this);
+        et.setSingleLine(true);
+        et.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        et.setText(value);
+        et.setHint("https://\u2026");
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(title).setMessage(message).setView(et)
+                .setPositiveButton("Save", (d, w) -> done.done(et.getText().toString().trim()))
+                .setNegativeButton("Cancel", null)
                 .show();
     }
 
@@ -1211,13 +1327,38 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
                 });
             });
         }
+        // The service's animation plays on its tile while it's selected.
+        final ImageView gif = V.image(this, ImageView.ScaleType.CENTER_CROP);
+        gif.setTag("gif");
+        gif.setAlpha(0f);
+        t.addView(gif, new FrameLayout.LayoutParams(U.MATCH, U.MATCH));
         final View ring = ring(t);
         t.setContentDescription(sv.apiName);
         tileBehaviour(t, sv.apiName, sv.apiName, ring, () -> {
             String line = TextUtils.isEmpty(sv.types) ? "Catalogue · search · sources" : sv.types;
             if (sv.language != null) line += "  ·  " + sv.language.toUpperCase(Locale.ROOT);
-            setHero("svc:" + sv.apiName, "Extension", sv.apiName, null, line + "  ·  hold OK to move or hide", 0, null, null);
+            if (brand != null && brand.gif != null) playGif(t, gif, brand.gif, tw, th); else stopGif();
+            // A big banner behind: the one you set, else the service's, else a title from the extension's catalogue.
+            final String key = "svc:" + sv.apiName;
+            String banner = Brands.bannerFor(this, sv.apiName);
+            setHero(key, brand != null ? "Streaming" : "Extension", sv.apiName, Brands.logoFor(this, sv.apiName),
+                    line + "  ·  hold OK to move, hide or set its banner", 0, null, banner);
+            if (Brands.logoFor(this, sv.apiName) == null)
+                com.goat.home.cs.CsBridge.webLogo(sv.apiName, logo -> U.MAIN.post(() -> heroLogo(key, logo)));
+            if (banner == null) {
+                // From the web: the service's logo on its colours, like its own banner; else a title from its catalogue.
+                com.goat.home.cs.CsBridge.webLogo(sv.apiName, logo -> U.MAIN.post(() -> {
+                    if (logo != null) wallLogo(key, logo);
+                    else com.goat.home.cs.CsBridge.bannerArt(sv.apiName, art -> U.MAIN.postDelayed(() -> wallArt(key, art), 200));
+                }));
+            }
         });
+        // Tiles with only a name (or an icon) get the service's real logo from the web when there is one.
+        if (brand == null || brand.cover == null) {
+            String own = U.prefs(this).getString("logo_" + sv.apiName, null);
+            if (own != null && !own.isEmpty()) tileLogo(t, own, tw);
+            else com.goat.home.cs.CsBridge.webLogo(sv.apiName, logo -> { if (logo != null) U.MAIN.post(() -> tileLogo(t, logo, tw)); });
+        }
         t.setOnClickListener(v -> com.goat.home.cs.CsActivity.openExtension(this, sv.apiName));
         addToRow(svcRow, t);
     }
@@ -1297,7 +1438,7 @@ public class HomeActivity extends Activity implements SharedPreferences.OnShared
     private void stopGif() {
         if (gifPlaying != null) { try { gifPlaying.stop(); } catch (Throwable ignored) {} gifPlaying = null; }
         if (gifHost != null) {
-            View g = ((ViewGroup) gifHost).getChildAt(2);
+            View g = gifHost.findViewWithTag("gif");
             if (g instanceof ImageView) { g.animate().alpha(0f).setDuration(150).start(); final ImageView gi = (ImageView) g; g.postDelayed(() -> { if (gifHost == null || gifHost != gi.getParent()) gi.setImageDrawable(null); }, 200); }
         }
         gifHost = null;

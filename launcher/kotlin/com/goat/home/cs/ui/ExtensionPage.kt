@@ -2,6 +2,10 @@ package com.goat.home.cs.ui
 
 import android.content.Intent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,6 +102,13 @@ fun ExtensionScreen(screen: Screen.Extension) {
     val (api, loading) = rememberProvider(screen.apiName)
     if (api == null) { Missing(screen.apiName, loading); return }
 
+    // The intro video set on its Home tile (hold OK → Set intro video), once each time the extension opens.
+    val context = LocalContext.current
+    var intro by rememberSaveable(screen) {
+        mutableStateOf(context.getSharedPreferences("home", 0).getString("intro_" + screen.apiName, null)?.takeIf { it.isNotBlank() })
+    }
+    intro?.let { url -> IntroVideo(url) { intro = null }; return }
+
     var profileVersion by remember { mutableIntStateOf(0) }
     DisposableEffect(Unit) { val off = Profiles.onChange { profileVersion++ }; onDispose { off() } }
     val profile = remember(profileVersion, api) { Profiles.activeFor(api.name) }
@@ -193,8 +204,7 @@ private fun NavRow(api: MainAPI, tab: Tab, profile: Profiles.Profile, onTab: (Ta
     var editing by remember { mutableStateOf<Profiles.Profile?>(null) }
 
     Row(Modifier.fillMaxWidth().padding(start = 48.dp, end = 40.dp, top = 22.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(api.name, color = Palette.accent, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.widthIn(max = 260.dp))
+        ExtensionLogo(api.name)
         Text("  |  ", color = Palette.muted, fontSize = 16.sp)
         Text("${date.format(now)}  •  ${time.format(now)}", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.85f), maxLines = 1)
         Spacer(Modifier.width(22.dp))
@@ -286,6 +296,25 @@ private fun EditProfileDialog(p: Profiles.Profile, onClose: () -> Unit) {
     }
 }
 
+/**
+ * The extension's logo in the top row (the Netflix N, prime video…): the one set on its Home tile, the service's,
+ * or one found on the web for its name; else its name.
+ */
+@Composable
+private fun ExtensionLogo(name: String) {
+    val context = LocalContext.current
+    val logo by produceState<String?>(com.goat.home.Brands.logoFor(context, name), name) {
+        if (value == null) value = kotlinx.coroutines.suspendCancellableCoroutine { k ->
+            com.goat.home.cs.CsBridge.webLogo(name) { url -> if (k.isActive) k.resumeWith(Result.success(url)) }
+        }
+    }
+    var failed by remember(logo) { mutableStateOf(false) }
+    if (logo != null && !failed) coil3.compose.AsyncImage(logo, name, contentScale = ContentScale.Fit, alignment = Alignment.CenterStart,
+        onError = { failed = true }, modifier = Modifier.height(38.dp).widthIn(max = 220.dp))
+    else Text(name, color = Palette.accent, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.widthIn(max = 260.dp))
+}
+
 /** A round avatar: the profile's colour with its initial. */
 @Composable
 fun Avatar(p: Profiles.Profile, size: Int) {
@@ -328,7 +357,9 @@ private fun Banner(api: MainAPI, picks: List<SearchResponse>, focus: FocusReques
     LaunchedEffect(dragged) { if (dragged) touched++ }
     fun go(step: Int) { touched++; scope.launch { pager.animateScrollToPage(pager.currentPage + step, animationSpec = androidx.compose.animation.core.tween(500)) } }
 
-    Box(Modifier.fillMaxWidth().height(430.dp)) {
+    // Most of the screen: three quarters of its height.
+    val height = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.76f).dp.coerceAtLeast(400.dp)
+    Box(Modifier.fillMaxWidth().height(height)) {
         androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize(), key = { it }) { page ->
             BannerPage(api, picks[page % n], if (page == pager.currentPage) focus else null, onPrev = { go(-1) }, onNext = { go(1) })
         }
@@ -442,5 +473,33 @@ private fun BookmarkCard(b: Bookmark) {
             NetImage(b.posterUrl, Modifier.fillMaxSize())
         }
         Text(b.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+/** Plays [url] full screen once; any key, a tap, the end or an error closes it. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun IntroVideo(url: String, onDone: () -> Unit) {
+    val context = LocalContext.current
+    val player = remember {
+        androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
+            setMediaItem(androidx.media3.common.MediaItem.fromUri(url))
+            addListener(object : androidx.media3.common.Player.Listener {
+                override fun onPlaybackStateChanged(state: Int) { if (state == androidx.media3.common.Player.STATE_ENDED) onDone() }
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) { onDone() }
+            })
+            prepare(); playWhenReady = true
+        }
+    }
+    DisposableEffect(Unit) { onDispose { player.release() } }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    androidx.activity.compose.BackHandler { onDone() }
+    Box(Modifier.fillMaxSize().background(Color.Black)
+        .onPreviewKeyEvent { e -> if (e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) onDone(); true }
+        .focusRequester(focus).focusable()
+        .pointerInput(Unit) { detectTapGestures { onDone() } }) {
+        androidx.compose.ui.viewinterop.AndroidView({ c -> androidx.media3.ui.PlayerView(c).apply { useController = false; this.player = player } },
+            Modifier.fillMaxSize())
     }
 }
