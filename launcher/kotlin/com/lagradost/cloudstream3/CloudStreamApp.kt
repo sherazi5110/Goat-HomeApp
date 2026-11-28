@@ -21,8 +21,15 @@ class CloudStreamApp : Application() {
     override fun onCreate() {
         super.onCreate()
         context = this
+        // The Home-button helper runs in its own small process (so the remote never waits for the app): it needs
+        // none of the extension engine.
+        if (processName().endsWith(":helper")) return
         App.init(this)
     }
+
+    private fun processName(): String =
+        if (android.os.Build.VERSION.SDK_INT >= 28) getProcessName()
+        else runCatching { java.io.File("/proc/self/cmdline").readText().trimEnd('\u0000') }.getOrDefault("")
 
     companion object {
         var context: Context? = null

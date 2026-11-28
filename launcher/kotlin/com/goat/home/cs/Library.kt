@@ -183,10 +183,10 @@ object Library {
         read<List<Bookmark>>(store(p.id), "hidden", emptyList()).map { p to it }
     }
 
+    /** Asked by every poster as it is drawn, so it is answered from memory (cleared on any library or profile change). */
     fun isHidden(apiName: String, url: String): Boolean {
-        val key = Profiles.activeFor(apiName).id + "|" + apiName
-        val cache = hiddenCache ?: HashMap<String, Set<String>>().also { hiddenCache = it }
-        val set = cache[key] ?: hidden(apiName).map { it.url }.toSet().also { (cache as? HashMap)?.put(key, it) }
+        val cache = hiddenCache ?: java.util.concurrent.ConcurrentHashMap<String, Set<String>>().also { hiddenCache = it }
+        val set = cache[apiName] ?: hidden(apiName).map { it.url }.toSet().also { (cache as? MutableMap)?.put(apiName, it) }
         return url in set
     }
 

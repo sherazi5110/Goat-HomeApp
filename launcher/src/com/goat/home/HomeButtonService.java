@@ -7,7 +7,8 @@ import android.view.accessibility.AccessibilityEvent;
 
 /**
  * Makes the remote's Home button open Goat Home App (after Veil's HomeButtonService). It only looks at
- * the Home key and at which app's window comes to the front; it never reads screen content.
+ * the Home key and at which app's window comes to the front; it never reads screen content. It runs in its own
+ * process (":helper"), so every press of the remote is answered at once even while the app is busy.
  */
 public class HomeButtonService extends AccessibilityService {
     @Override protected void onServiceConnected() {
@@ -15,7 +16,6 @@ public class HomeButtonService extends AccessibilityService {
     }
 
     @Override public boolean onKeyEvent(KeyEvent e) {
-        android.util.Log.i("GoatHomeKey", "key " + e.getKeyCode() + " action " + e.getAction());
         // A button given a job in Settings → Remote buttons: opens its extension or app (on release).
         if (e.getKeyCode() != KeyEvent.KEYCODE_HOME) {
             if (RemoteButtons.reserved(e.getKeyCode())) return false;
@@ -33,7 +33,6 @@ public class HomeButtonService extends AccessibilityService {
         CharSequence p = e.getPackageName(), c = e.getClassName();
         if (p == null || c == null) return;
         String pkg = p.toString(), cls = c.toString();
-        android.util.Log.i("GoatHomeKey", "window " + pkg + " / " + cls);
         // Only the stock home *screen* itself, not its other screens.
         if ((pkg.equals("com.google.android.tvlauncher") && cls.endsWith("MainActivity"))
                 || (pkg.equals("com.google.android.apps.tv.launcherx") && cls.endsWith("HomeActivity"))) {

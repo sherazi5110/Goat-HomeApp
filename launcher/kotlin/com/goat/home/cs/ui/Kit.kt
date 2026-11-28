@@ -76,12 +76,17 @@ object Palette {
     var card = Color(0xFF17171F)
     var outline = Color(0xFF34343C)
     var accent = Color(0xFFFFB36B)
+    private var themeBg: Color? = null
+    private var themeAccent: Color? = null
 
     /** Takes the launcher's theme (Settings → Theme): its background for the surfaces, its accent. Returns whether it changed. */
     fun load(c: android.content.Context): Boolean {
         val bg = Color(com.goat.home.ThemeColors.background(c))
         val acc = Color(com.goat.home.ThemeColors.accent(c))
-        if (bg == background && acc == accent) return false
+        // Compare with the theme's own colours: [background] is a darker shade of it, so comparing with that
+        // never matched and the screens restarted every time they came to the front.
+        if (bg == themeBg && acc == themeAccent) return false
+        themeBg = bg; themeAccent = acc
         fun lift(f: Float) = androidx.compose.ui.graphics.lerp(bg, Color.White, f)
         background = androidx.compose.ui.graphics.lerp(bg, Color.Black, 0.25f)
         surface = lift(0.06f); surfaceHigh = lift(0.12f); card = lift(0.08f); outline = lift(0.2f)

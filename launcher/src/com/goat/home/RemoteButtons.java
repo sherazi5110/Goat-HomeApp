@@ -35,7 +35,11 @@ final class RemoteButtons {
         return n.isEmpty() ? "Button " + code : Character.toUpperCase(n.charAt(0)) + n.substring(1);
     }
 
-    static String get(Context c, int code) { return U.prefs(c).getString("btn_" + code, null); }
+    /** Read fresh each time: the helper runs in another process, so a change made in Settings must show at once. */
+    @SuppressWarnings("deprecation")
+    static String get(Context c, int code) {
+        return c.getSharedPreferences("home", Context.MODE_MULTI_PROCESS).getString("btn_" + code, null);
+    }
 
     static void set(Context c, int code, String action) {
         SharedPreferences.Editor e = U.prefs(c).edit();
