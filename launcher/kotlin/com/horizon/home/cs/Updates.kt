@@ -18,7 +18,7 @@ import java.util.TimeZone
  * change): the APK is downloaded here and handed to Android's installer.
  */
 object Updates {
-    const val REPO = "sherazi5110/New-launcher"
+    const val REPO = "sherazi5110/Goat-HomeApp"
     private val prefs get() = App.context.getSharedPreferences("cs_settings", 0)
 
     /** Check once a day, shortly after the projector starts. */

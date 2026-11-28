@@ -1,6 +1,6 @@
 # Horizon Home Kit
 
-Repository: [github.com/sherazi5110/New-launcher](https://github.com/sherazi5110/New-launcher) · Download: [latest APK](https://github.com/sherazi5110/New-launcher/releases/latest)
+Repository: [github.com/sherazi5110/Goat-HomeApp](https://github.com/sherazi5110/Goat-HomeApp) · Download: [latest APK](https://github.com/sherazi5110/Goat-HomeApp/releases/latest)
 
 An ad-free home screen for Android TV / Google TV / projectors with **CloudStream extensions built in**: install a repository with its code or link, and each extension shows on Home as a tile and opens like an app, with its catalogue, its own search, title pages with a source picker, and an **ExoPlayer** player. It also has a full **Live TV** section (M3U / Xtream playlists with a TV guide), ad blocking and speed tweaks, and a runbook so **Claude sets it all up for you**.
 
@@ -38,7 +38,7 @@ Built on an XGIMI Horizon S Max (Android TV 11, 1.7 GB RAM). It should work on a
 
 ## Set it up with Claude (easiest)
 
-1. Download [this repo](https://github.com/sherazi5110/New-launcher) (Code → Download ZIP) and unzip it on your Windows PC.
+1. Download [this repo](https://github.com/sherazi5110/Goat-HomeApp) (Code → Download ZIP) and unzip it on your Windows PC.
 2. Open the Claude desktop app, connect that folder, and say:
    > Set up Horizon Home Kit on my TV using SETUP-WITH-CLAUDE.md
 3. Claude asks which parts you want and for the keys only you have:
@@ -54,7 +54,7 @@ Your keys only go into `windows/config.bat` on your PC. Nothing is uploaded anyw
 1. TV: enable Developer options → **Network debugging**.
 2. `windows/get-adb.bat`, then `find-projector.bat`, then `setup-config.bat` (asks for the address, optionally a CloudStream repository and a Live TV playlist, and writes `config.bat` for you).
    - **Android 11+ / Google TV** (Mi Box S 2nd gen, Chromecast with Google TV, newer TVs) have *Wireless debugging* instead of *Network debugging*: run `pair-device.bat` first, it pairs with the code shown on the TV and saves the address.
-3. Download `HorizonHome.apk` from [Releases → latest](https://github.com/sherazi5110/New-launcher/releases/latest) into `windows/`, then run `install-horizon.bat`.
+3. Download `HorizonHome.apk` from [Releases → latest](https://github.com/sherazi5110/Goat-HomeApp/releases/latest) into `windows/`, then run `install-horizon.bat`.
 4. On the TV: Settings → Extensions to add repositories and install extensions; Live TV sources to add playlists.
 5. Optional: `ad-block-on.bat`, `speed-up.bat`, `xgimi-power-full-off.bat`.
 
@@ -62,7 +62,7 @@ Your keys only go into `windows/config.bat` on your PC. Nothing is uploaded anyw
 
 ## Building the APK
 
-GitHub Actions builds it on every change ([Releases → latest](https://github.com/sherazi5110/New-launcher/releases/latest)), and Horizon itself can install it: Settings → Updates and backup. Locally (JDK 21 and the Android SDK, platform 36):
+GitHub Actions builds it on every change ([Releases → latest](https://github.com/sherazi5110/Goat-HomeApp/releases/latest)), and Horizon itself can install it: Settings → Updates and backup. Locally (JDK 21 and the Android SDK, platform 36):
 
 ```bash
 ./scripts/fetch-upstream.sh
