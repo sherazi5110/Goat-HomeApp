@@ -1,4 +1,5 @@
-// Horizon Home. The launcher's own screens are plain Java views (src/); the CloudStream extension pages, the
+import java.util.Properties
+// Goat Home App. The launcher's own screens are plain Java views (src/); the CloudStream extension pages, the
 // title page with its sources, the ExoPlayer player and Live TV are Kotlin + Compose (kotlin/), built on
 // CloudStream's library (:cs-library) so real .cs3 extensions load and run here.
 plugins {
@@ -8,11 +9,11 @@ plugins {
 }
 
 android {
-    namespace = "com.horizon.home"
+    namespace = "com.goat.home"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.horizon.home"
+        applicationId = "com.goat.home"
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("VERSION_CODE") ?: "17").toInt()
@@ -25,13 +26,20 @@ android {
         res.srcDirs("res")
     }
 
-    // The same key as the old build.sh, so this build installs over the one already on the projector.
+    // Your own release key, never committed: GitHub Actions passes it in the environment (repository secrets),
+    // local builds read signing-key/keystore.properties. Without either, builds use Android's debug key
+    // (fine for testing, but such builds can't update a copy signed with your key).
+    val keyProps = Properties().apply {
+        rootProject.file("signing-key/keystore.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
+    }
+    fun key(env: String, prop: String): String? = System.getenv(env)?.takeIf { it.isNotBlank() } ?: keyProps.getProperty(prop)
+    val storePath = key("SIGNING_KEYSTORE", "storeFile")
     signingConfigs {
-        create("kit") {
-            storeFile = file(System.getenv("KEYSTORE") ?: "kit.keystore")
-            storePassword = System.getenv("KEYSTORE_PASS") ?: "horizonkit"
-            keyAlias = System.getenv("KEY_ALIAS") ?: "horizon"
-            keyPassword = System.getenv("KEYSTORE_PASS") ?: "horizonkit"
+        if (storePath != null && file(storePath).isFile) create("own") {
+            storeFile = file(storePath)
+            storePassword = key("SIGNING_STORE_PASSWORD", "storePassword")
+            keyAlias = key("SIGNING_KEY_ALIAS", "keyAlias")
+            keyPassword = key("SIGNING_KEY_PASSWORD", "keyPassword")
         }
     }
 
@@ -39,9 +47,11 @@ android {
         release {
             // Extensions call into the library, Jackson, OkHttp, jsoup, Rhino… by name: nothing may be renamed.
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("kit")
+            signingConfig = signingConfigs.findByName("own") ?: signingConfigs.getByName("debug").also {
+                logger.warn("No signing key found (signing-key/keystore.properties or SIGNING_* variables): signing with the debug key")
+            }
         }
-        debug { signingConfig = signingConfigs.getByName("kit") }
+        debug { signingConfigs.findByName("own")?.let { signingConfig = it } }
     }
 
     compileOptions {

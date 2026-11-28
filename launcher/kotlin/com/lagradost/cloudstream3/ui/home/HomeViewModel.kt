@@ -1,7 +1,7 @@
 package com.lagradost.cloudstream3.ui.home
 
 import com.lagradost.cloudstream3.utils.DataStoreHelper
-import com.horizon.home.cs.Library
+import com.goat.home.cs.Library
 
 /** The official app's home view model, as far as extensions use it (Ultima, WatchParty): Continue Watching. */
 class HomeViewModel {

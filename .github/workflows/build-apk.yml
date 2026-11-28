@@ -1,4 +1,4 @@
-name: Build Horizon Home APK
+name: Build Goat Home App APK
 on:
   push:
     paths: ["launcher/**", "cs-library/**", "scripts/**", "*.gradle.kts", "gradle/**", ".github/workflows/build-apk.yml"]
@@ -15,15 +15,25 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Fetch the pinned CloudStream sources (the extension library is built from them)
         run: ./scripts/fetch-upstream.sh
+      - name: Signing key (repository secrets)
+        env: { KEY_B64: "${{ secrets.SIGNING_KEYSTORE_BASE64 }}" }
+        run: |
+          if [ -z "$KEY_B64" ]; then echo "::error::Add the SIGNING_* repository secrets (README → Signing)"; exit 1; fi
+          echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "SIGNING_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
       - name: Build
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
           VERSION_CODE=$((100 + ${{ github.run_number }})) ./gradlew --no-daemon :launcher:assembleRelease
-          cp launcher/build/outputs/apk/release/launcher-release.apk HorizonHome.apk
+          cp launcher/build/outputs/apk/release/launcher-release.apk GoatHome.apk
       - uses: actions/upload-artifact@v4
-        with: { name: HorizonHome, path: HorizonHome.apk }
+        with: { name: GoatHome, path: GoatHome.apk }
       - name: Publish as the "latest" release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           gh release delete latest -y --cleanup-tag 2>/dev/null || true
-          gh release create latest HorizonHome.apk -t "Horizon Home (latest build)" \
-            -n "Built automatically from commit ${GITHUB_SHA::7}. Install with windows/install-horizon.bat."
+          gh release create latest GoatHome.apk -t "Goat Home App (latest build)" \
+            -n "Built automatically from commit ${GITHUB_SHA::7}. Install with windows/install-goat-home.bat."

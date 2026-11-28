@@ -1,4 +1,4 @@
-# Horizon Home Kit
+# Goat Home App
 
 Repository: [github.com/sherazi5110/Goat-HomeApp](https://github.com/sherazi5110/Goat-HomeApp) · Download: [latest APK](https://github.com/sherazi5110/Goat-HomeApp/releases/latest)
 
@@ -8,7 +8,7 @@ Built on an XGIMI Horizon S Max (Android TV 11, 1.7 GB RAM). It should work on a
 
 ![Home](screenshots/01-home.png)
 
-▶️ **[Watch the demo video](screenshots/horizon-demo.mp4)** (from an earlier version, before CloudStream extensions)
+▶️ **[Watch the demo video](screenshots/goat-demo.mp4)** (from an earlier version, before CloudStream extensions)
 
 | | |
 |---|---|
@@ -16,7 +16,7 @@ Built on an XGIMI Horizon S Max (Android TV 11, 1.7 GB RAM). It should work on a
 
 ## What's inside
 
-**Horizon Home** (`launcher/`): the home screen app.
+**Goat Home App** (`launcher/`): the home screen app.
 - **No ads or promoted rows.** It opens on what you were watching, with a big artwork backdrop.
 - **Continue watching**: whatever you started in an extension, with time left and "done by 10:32 PM". Selecting it opens the title and resumes where you stopped, with the source that played last time.
 - **Streaming services** row: **Live TV**, then one tile per installed CloudStream extension, then **+ Extensions**. An extension opens like an app:
@@ -29,10 +29,10 @@ Built on an XGIMI Horizon S Max (Android TV 11, 1.7 GB RAM). It should work on a
 - **Your apps** row (YouTube, Prime Video, JioHotstar…) plus All apps.
 - **Top bar:** free memory, with per-app memory and a "free up" button. Also ads blocked today (NextDNS), clock and weather.
 - **Settings on the TV itself** (no PC needed): Extensions (add a repository with a **code or link**, or one extension by its `.cs3` link; install, update, remove), Live TV sources, ad blocking, animation speed, Google TV recommendations, power button. Each projector change has an undo.
-- **Switch back to the Google TV home any time** from Horizon's settings on the TV (or `use-original-home.bat` from the PC), and back to Horizon again.
-- The remote's **Home button** always brings you to Horizon. The top bar has HDMI input and Wi-Fi shortcuts.
+- **Switch back to the Google TV home any time** from Goat Home's settings on the TV (or `use-original-home.bat` from the PC), and back to Goat Home again.
+- The remote's **Home button** always brings you to Goat Home. The top bar has HDMI input and Wi-Fi shortcuts.
 
-**Adding extensions:** Settings → Extensions (or the **+ Extensions** tile) → type a repository's shortcode, its `repo.json` link or a `cloudstreamrepo://` link → Add → pick the extensions to install. `cloudstreamrepo://` links opened on the TV add the repository directly. Horizon ships no extensions or repositories.
+**Adding extensions:** Settings → Extensions (or the **+ Extensions** tile) → type a repository's shortcode, its `repo.json` link or a `cloudstreamrepo://` link → Add → pick the extensions to install. `cloudstreamrepo://` links opened on the TV add the repository directly. Goat Home ships no extensions or repositories.
 
 **Windows scripts** (`windows/`): install, update, switch back, ad blocking on/off, speed tweaks, XGIMI power button. Every script backs up the original setting first and has an undo.
 
@@ -40,7 +40,7 @@ Built on an XGIMI Horizon S Max (Android TV 11, 1.7 GB RAM). It should work on a
 
 1. Download [this repo](https://github.com/sherazi5110/Goat-HomeApp) (Code → Download ZIP) and unzip it on your Windows PC.
 2. Open the Claude desktop app, connect that folder, and say:
-   > Set up Horizon Home Kit on my TV using SETUP-WITH-CLAUDE.md
+   > Set up Goat Home App on my TV using SETUP-WITH-CLAUDE.md
 3. Claude asks which parts you want and for the keys only you have:
    - optionally a CloudStream repository (code or link) and a Live TV playlist link;
    - optionally a NextDNS profile.
@@ -54,15 +54,15 @@ Your keys only go into `windows/config.bat` on your PC. Nothing is uploaded anyw
 1. TV: enable Developer options → **Network debugging**.
 2. `windows/get-adb.bat`, then `find-projector.bat`, then `setup-config.bat` (asks for the address, optionally a CloudStream repository and a Live TV playlist, and writes `config.bat` for you).
    - **Android 11+ / Google TV** (Mi Box S 2nd gen, Chromecast with Google TV, newer TVs) have *Wireless debugging* instead of *Network debugging*: run `pair-device.bat` first, it pairs with the code shown on the TV and saves the address.
-3. Download `HorizonHome.apk` from [Releases → latest](https://github.com/sherazi5110/Goat-HomeApp/releases/latest) into `windows/`, then run `install-horizon.bat`.
+3. Download `GoatHome.apk` from [Releases → latest](https://github.com/sherazi5110/Goat-HomeApp/releases/latest) into `windows/`, then run `install-goat-home.bat`.
 4. On the TV: Settings → Extensions to add repositories and install extensions; Live TV sources to add playlists.
 5. Optional: `ad-block-on.bat`, `speed-up.bat`, `xgimi-power-full-off.bat`.
 
-**Undo:** `use-original-home.bat` puts your old home screen back. `uninstall-horizon.bat` removes the app. Every tweak has an undo script. Keep the `backup` folder the scripts create.
+**Undo:** `use-original-home.bat` puts your old home screen back. `uninstall-goat-home.bat` removes the app. Every tweak has an undo script. Keep the `backup` folder the scripts create.
 
 ## Building the APK
 
-GitHub Actions builds it on every change ([Releases → latest](https://github.com/sherazi5110/Goat-HomeApp/releases/latest)), and Horizon itself can install it: Settings → Updates and backup. Locally (JDK 21 and the Android SDK, platform 36):
+GitHub Actions builds it on every change ([Releases → latest](https://github.com/sherazi5110/Goat-HomeApp/releases/latest)), and Goat Home itself can install it: Settings → Updates and backup. Locally (JDK 21 and the Android SDK, platform 36):
 
 ```bash
 ./scripts/fetch-upstream.sh
@@ -74,7 +74,17 @@ GitHub Actions builds it on every change ([Releases → latest](https://github.c
 
 The APK is `launcher/build/outputs/apk/release/launcher-release.apk`. `scripts/fetch-upstream.sh` downloads the pinned CloudStream library sources that `cs-library/` compiles, so real `.cs3` extensions link against the same classes as in the official app. The launcher's own screens are in `launcher/src` (Java); the CloudStream side (extension pages, title page, player, Live TV) is in `launcher/kotlin` (Kotlin + Compose), ported from [Stream Goat](https://github.com/sherazi5110/stream-goat).
 
-`launcher/kit.keystore` is a public signing key so everyone's builds can update each other. Only install APKs from this repo or ones you built yourself.
+### Signing
+
+Release APKs are signed with your own private key, which is never committed (`signing-key/` and `*.jks` are in `.gitignore`).
+
+- **GitHub Actions** reads it from the repository secrets `SIGNING_KEYSTORE_BASE64` (the `.jks` file in base64), `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD` (Settings → Secrets and variables → Actions). Without them the release build stops with an error.
+- **Local builds** read `signing-key/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Without it they use Android's debug key, which is fine for testing but can't update a copy signed with your key.
+- **A new key** (only if you have none; keep it backed up, a lost key means reinstalling the app):
+
+```bash
+keytool -genkeypair -keystore goat-home-release.jks -storetype PKCS12 -alias goathome -keyalg RSA -keysize 4096 -validity 11000 -dname "CN=Goat Home App"
+```
 
 ## Credits
 
@@ -83,7 +93,7 @@ The APK is `launcher/build/outputs/apk/release/launcher-release.apk`. `scripts/f
 - Player: [Media3 ExoPlayer](https://github.com/androidx/media), [NextLib](https://github.com/anilbeesetti/nextlib) FFmpeg audio.
 - Font: Manrope (SIL Open Font License).
 
-Not affiliated with XGIMI, Google, CloudStream or any streaming service. Horizon ships no extensions, repositories or video; what you install and watch is up to you.
+Not affiliated with XGIMI, Google, CloudStream or any streaming service. Goat Home ships no extensions, repositories or video; what you install and watch is up to you.
 
 ## Troubleshooting
 

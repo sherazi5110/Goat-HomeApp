@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Horizon's own update download, handed to Android's installer. -->
+<!-- Goat Home's own update download, handed to Android's installer. -->
 <paths>
     <cache-path name="updates" path="updates/" />
 </paths>

@@ -12,3 +12,9 @@ cs-library/build/
 local.properties
 # Pinned CloudStream sources (scripts/fetch-upstream.sh downloads them)
 upstream/
+
+# Your private signing key: never commit it (see README → Signing)
+signing-key/
+keystore.properties
+*.jks
+*.keystore

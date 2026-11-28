@@ -1,4 +1,4 @@
-// Horizon Home: the launcher (app) plus CloudStream's extension library, compiled from the pinned upstream
+// Goat Home App: the launcher (app) plus CloudStream's extension library, compiled from the pinned upstream
 // sources (run scripts/fetch-upstream.sh first), the same way Stream Goat builds it.
 pluginManagement {
     repositories {
@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "horizon-home"
+rootProject.name = "goat-home"
 include(":cs-library", ":launcher")

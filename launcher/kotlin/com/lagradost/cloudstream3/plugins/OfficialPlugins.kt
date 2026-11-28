@@ -8,8 +8,8 @@ import com.lagradost.cloudstream3.ui.settings.extensions.RepositoryData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import com.horizon.home.cs.PluginManager as AppPlugins
-import com.horizon.home.cs.RepositoryManager as AppRepos
+import com.goat.home.cs.PluginManager as AppPlugins
+import com.goat.home.cs.RepositoryManager as AppRepos
 
 // The official app's plugin classes, with its names and signatures, for extensions that manage other
 // extensions (Ultima, StreamPlay, StremioX). They work on this app's own extension manager.
@@ -127,7 +127,7 @@ object RepositoryManager {
      */
     suspend fun addRepository(repository: RepositoryData) {
         val added = AppRepos.addRepositoryData(
-            com.horizon.home.cs.RepositoryData(repository.iconUrl, repository.name, repository.url, repository.description)
+            com.goat.home.cs.RepositoryData(repository.iconUrl, repository.name, repository.url, repository.description)
         )
         if (added) AppPlugins.bumpVersion()
     }

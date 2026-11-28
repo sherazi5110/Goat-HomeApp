@@ -4,8 +4,8 @@ import android.content.DialogInterface
 import android.os.Handler
 import android.os.Looper
 import androidx.appcompat.app.AlertDialog
-import com.horizon.home.cs.ui.Nav
-import com.horizon.home.cs.ui.Screen
+import com.goat.home.cs.ui.Nav
+import com.goat.home.cs.ui.Screen
 
 /** The official app's AppContextUtils, as far as extensions use it: open a title page, focus a dialog button. */
 object AppContextUtils {

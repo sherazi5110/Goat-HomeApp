@@ -62,7 +62,7 @@ object DataStoreHelper {
         @JsonProperty("score") override var score: Score? = null,
     ) : SearchResponse
 
-    // Horizon has one viewer: one account.
+    // Goat Home has one viewer: one account.
     var accounts: Array<Account>
         get() = arrayOf(Account(0, "Default", null, 0, null))
         set(_) { }

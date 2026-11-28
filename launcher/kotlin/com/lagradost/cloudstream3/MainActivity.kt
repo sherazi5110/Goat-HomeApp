@@ -4,7 +4,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.lagradost.cloudstream3.utils.Event
 
 /**
- * The official app's main activity class. Horizon's extension screen (com.horizon.home.cs.CsActivity)
+ * The official app's main activity class. Goat Home's extension screen (com.goat.home.cs.CsActivity)
  * extends it, so `activity is MainActivity` holds for extensions, and its companion carries the app events
  * extensions use (StreamPlay, StremioX, Ultima…): they fire afterPluginsLoadedEvent after changing providers.
  */

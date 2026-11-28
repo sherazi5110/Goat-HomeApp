@@ -1,7 +1,7 @@
 # Setup runbook for Claude
 
 > **Human:** give Claude this whole repository (or its link) and say
-> *"Set up Horizon Home Kit on my TV using SETUP-WITH-CLAUDE.md."*
+> *"Set up Goat Home App on my TV using SETUP-WITH-CLAUDE.md."*
 > Claude works with access to your PC (the Claude desktop app with your folder connected, or Claude Code).
 > It will ask you for the few things only you can provide (keys, logins, a button press on the TV).
 
@@ -18,9 +18,9 @@
 ## 0. Ask first
 
 Ask the user, in one message:
-- What TV device? (Android TV / Google TV / XGIMI projector / other). Android 8+ is needed for Horizon Home.
+- What TV device? (Android TV / Google TV / XGIMI projector / other). Android 8+ is needed for Goat Home App.
 - Which parts do they want?
-  - **A. Horizon Home** — the ad-free home screen, with CloudStream extensions opened like apps and Live TV
+  - **A. Goat Home App** — the ad-free home screen, with CloudStream extensions opened like apps and Live TV
   - **B. Extensions and Live TV sources** — a CloudStream repository (code or link) and an M3U playlist, if they have them
   - **D. Ad blocking** (NextDNS, optional)
   - **E. Speed tweaks** (shorter animations, Google TV recommendations off)
@@ -49,14 +49,14 @@ Write them into `windows/config.bat` (`NEXTDNS_ID`, `NEXTDNS_KEY`, `NAME`, `CS_R
 
 ## 3. Extensions and Live TV (B)
 
-Horizon ships no extensions. If the user gave a repository (`CS_REPO`) or a playlist (`M3U`), `install-horizon.bat` hands them to Horizon, which adds them. Then on the TV: Settings → Extensions (or the **+ Extensions** tile on Home) → open the repository → **Install** the extensions they want. More repositories: type a shortcode or a link there. Live TV playlists: Settings → Live TV sources.
+Goat Home ships no extensions. If the user gave a repository (`CS_REPO`) or a playlist (`M3U`), `install-goat-home.bat` hands them to Goat Home, which adds them. Then on the TV: Settings → Extensions (or the **+ Extensions** tile on Home) → open the repository → **Install** the extensions they want. More repositories: type a shortcode or a link there. Live TV playlists: Settings → Live TV sources.
 
-## 4. Horizon Home (A)
+## 4. Goat Home App (A)
 
-1. Get `HorizonHome.apk` from https://github.com/sherazi5110/Goat-HomeApp/releases/latest (or build it: `./scripts/fetch-upstream.sh` then `./gradlew :launcher:assembleRelease`, needs JDK 21 and the Android SDK, platform 36). Put it in the `windows` folder.
-2. Run `install-horizon.bat`. It installs the app, grants its permissions, backs up the current home screen and Home-button setting, makes Horizon the home screen, and passes the keys from `config.bat`.
-3. On the TV: if it asks **"Allow network debugging?"** again (Horizon uses it for the memory panel and the in-app projector settings), the user allows it.
-4. Check with a screenshot. Undo any time: `use-original-home.bat` (or `uninstall-horizon.bat`).
+1. Get `GoatHome.apk` from https://github.com/sherazi5110/Goat-HomeApp/releases/latest (or build it: `./scripts/fetch-upstream.sh` then `./gradlew :launcher:assembleRelease`, needs JDK 21 and the Android SDK, platform 36). Put it in the `windows` folder.
+2. Run `install-goat-home.bat`. It installs the app, grants its permissions, backs up the current home screen and Home-button setting, makes Goat Home the home screen, and passes the keys from `config.bat`.
+3. On the TV: if it asks **"Allow network debugging?"** again (Goat Home uses it for the memory panel and the in-app projector settings), the user allows it.
+4. Check with a screenshot. Undo any time: `use-original-home.bat` (or `uninstall-goat-home.bat`).
 
 What the user gets is described in the README. The Live TV tile is the first tile in "Streaming services", followed by one tile per installed extension.
 
