@@ -17,7 +17,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (System.getenv("VERSION_CODE") ?: "17").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "0.0.6"
+        versionName = System.getenv("VERSION_NAME") ?: "0.0.7"
     }
 
     sourceSets["main"].apply {

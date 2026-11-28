@@ -15,7 +15,17 @@ public class HomeButtonService extends AccessibilityService {
         android.util.Log.i("GoatHomeKey", "connected");
     }
 
+    // Android switches a helper off when it crashes, so nothing in here may throw.
     @Override public boolean onKeyEvent(KeyEvent e) {
+        try {
+            return handleKey(e);
+        } catch (Throwable t) {
+            Crashes.save(this, t);
+            return false;
+        }
+    }
+
+    private boolean handleKey(KeyEvent e) {
         // A button given a job in Settings → Remote buttons: opens its extension or app (on release).
         if (e.getKeyCode() != KeyEvent.KEYCODE_HOME) {
             if (RemoteButtons.reserved(e.getKeyCode())) return false;
@@ -29,6 +39,10 @@ public class HomeButtonService extends AccessibilityService {
     }
 
     @Override public void onAccessibilityEvent(AccessibilityEvent e) {
+        try { handleWindow(e); } catch (Throwable t) { Crashes.save(this, t); }
+    }
+
+    private void handleWindow(AccessibilityEvent e) {
         if (e.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
         CharSequence p = e.getPackageName(), c = e.getClassName();
         if (p == null || c == null) return;

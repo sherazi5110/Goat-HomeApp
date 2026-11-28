@@ -23,7 +23,9 @@ class CloudStreamApp : Application() {
         context = this
         // The Home-button helper runs in its own small process (so the remote never waits for the app): it needs
         // none of the extension engine.
-        if (processName().endsWith(":helper")) return
+        val helper = processName().endsWith(":helper")
+        com.goat.home.Crashes.install(this, if (helper) "helper" else "app")
+        if (helper) return
         App.init(this)
     }
 

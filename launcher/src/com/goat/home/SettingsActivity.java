@@ -177,14 +177,41 @@ public class SettingsActivity extends Activity {
                 if (out != null && DefaultHome.homeButtonOn(this)) Toast.makeText(this, "Switched on (and it stays on)", Toast.LENGTH_SHORT).show();
                 else if ("waiting".equals(AdbLocal.state))
                     Toast.makeText(this, "Allow the network debugging prompt on screen (Always allow), then try again", Toast.LENGTH_LONG).show();
-                else {
-                    // No debugging: Android's own switch.
-                    Toast.makeText(this, "Choose \"Goat Home App button\" and turn it on", Toast.LENGTH_LONG).show();
-                    Apps.start(this, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-                }
+                else helperHelp();
                 for (Runnable r : refreshers) r.run();
             });
         });
+    }
+
+    /** No debugging: Android's own switch, and what to do when Android keeps switching it off. */
+    private void helperHelp() {
+        String crash = Crashes.last(this, "helper");
+        String app = Crashes.last(this, "app");
+        StringBuilder msg = new StringBuilder("In the list, choose \"Goat Home App button\" and turn it on.\n\n"
+                + "If Android switches it off again by itself, switch it on through debugging instead; that one stays on:\n"
+                + "1. Developer options \u2192 turn on Network debugging (ADB over network).\n"
+                + "2. Come back here and choose Home button helper again. Allow the debugging prompt (Always allow).\n\n"
+                + "Or once from a PC:\nadb shell pm grant " + getPackageName() + " android.permission.WRITE_SECURE_SETTINGS\n"
+                + "then open Goat Home: it switches the helper on and keeps it on.");
+        if (crash != null) msg.append("\n\nLast time the helper stopped:\n").append(firstLines(crash, 6));
+        if (app != null) msg.append("\n\nLast time the app stopped:\n").append(firstLines(app, 6));
+        TextView t = U.text(this, msg.toString(), 13, 0xFFFFFFFF, U.REG);
+        t.setPadding(U.s(24), U.s(12), U.s(24), U.s(8));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(t);
+        U.freshOk(new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Switch on the Home button helper")
+                .setView(sv)
+                .setPositiveButton("Open accessibility settings", (d, w) -> Apps.start(this, new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
+                .setNegativeButton("Close", null)
+                .show());
+    }
+
+    private static String firstLines(String s, int n) {
+        String[] lines = s.split("\n");
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < Math.min(n, lines.length); i++) b.append(lines[i].trim()).append('\n');
+        return b.toString().trim();
     }
 
     private void makeDefault() {
