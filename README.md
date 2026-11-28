@@ -1,72 +1,118 @@
 # Goat Home App
 
+**An ad-free home screen and player for Android TV, Google TV and projectors, with CloudStream extension support built in.**
+
 Repository: [github.com/sherazi5110/Goat-HomeApp](https://github.com/sherazi5110/Goat-HomeApp) · Download: [latest APK](https://github.com/sherazi5110/Goat-HomeApp/releases/latest)
 
-An ad-free home screen for Android TV / Google TV / projectors with **CloudStream extensions built in**: install a repository with its code or link, and each extension shows on Home as a tile and opens like an app, with its catalogue, its own search, title pages with a source picker, and an **ExoPlayer** player. It also has a full **Live TV** section (M3U / Xtream playlists with a TV guide), ad blocking and speed tweaks, and a runbook so **Claude sets it all up for you**.
+> **Disclaimer.** Goat Home App is a **launcher and a media player**. It comes with **no content, no extensions and no repositories**. It does not host, store, link to or provide any video. Everything you watch comes from extensions, repositories and playlists **you add yourself**, and you are responsible for what you add and for making sure you are allowed to watch it where you live. See [the full disclaimer](#disclaimer).
 
-Built on an XGIMI Horizon S Max (Android TV 11, 1.7 GB RAM). It should work on any Android TV 8+ box or projector.
-
-![Home](screenshots/01-home.png)
-
-▶️ **[Watch the demo video](screenshots/goat-demo.mp4)** (from an earlier version, before CloudStream extensions)
+![Home](screenshots/01-home.jpg)
 
 | | |
 |---|---|
-| ![Memory](screenshots/02-memory.png) Free memory + which app uses it | ![NextDNS](screenshots/03-nextdns.png) Ads & trackers blocked today |
+| ![Player](screenshots/03-player.jpg) **Player**: sources, subtitles, audio, quality, speed, zoom, next episode | ![Subtitle style](screenshots/04-subtitle-style.jpg) **Subtitle style**, with a live preview |
+| ![Live TV](screenshots/05-live-tv.jpg) **Live TV**: your playlists, filters, favourites, channel check | ![Continue watching menu](screenshots/02-continue-watching-menu.jpg) **Hold OK** on Continue watching to remove it or mark it as watched |
+| ![Settings](screenshots/06-settings.jpg) **Settings** on the TV itself | ![Extension settings](screenshots/07-extension-settings.jpg) **Extensions**: add a repository by code or link |
 
-## What's inside
+Built and tested on an XGIMI Horizon S Max (Android TV 11, 1.7 GB RAM). It should work on any Android TV 8+ box, TV or projector, and also runs on Android tablets with touch and mouse.
 
-**Goat Home App** (`launcher/`): the home screen app.
-- **No ads or promoted rows.** It opens on what you were watching, with a big artwork backdrop.
-- **Continue watching**: whatever you started in an extension, with time left and "done by 10:32 PM". Selecting it opens the title and resumes where you stopped, with the source that played last time.
-- **Streaming services** row: **Live TV**, then one tile per installed CloudStream extension, then **+ Extensions**. Extensions named after a service (Netflix, Prime Video, Disney+, Hotstar, HBO Max…) get that service's tile art and colours; others show their icon on a background in its colour. Selecting a tile only changes the text above the rows (no banner, animation or web lookups, so Home stays quick). **Hold OK on a tile** to move it (← →, then OK) or hide it. An extension opens like an app:
-  - a banner that moves through 10 random titles of the extension (‹ › on the remote, swipe, or mouse), then its catalogue rows ("View all" pages through a whole row);
-  - **Search** inside that extension only;
-  - **Edit catalogue**: show, hide and reorder its rows;
-  - **My list** and **History** (everything you watched in that extension, with Remove and Clear history);
-  - **hold OK on any poster** for More info, Add/Remove from My list, or Hide this title (bring hidden titles back in Settings → Hidden titles). Hold OK on a Continue watching card — in the extension or on Home — to remove it or mark it as watched;
-  - the **title page** (from Stream Goat): artwork, plot, cast, seasons and episodes, Resume / Play, **Sources** (every source's full name, a search box and language/quality chips), Trailer, Mark as watched, My list.
-- **Player: ExoPlayer** (Media3, what the official CloudStream app uses, with Stream Goat's controls), with FFmpeg audio for Dolby/DTS sound. It starts the source that played last time, else the best one once the search ends ("Play now" starts early), and moves on to the next source when one fails. Remote: ← → jump 10 s, OK pauses, ↑ ↓ show the controls. Touch: tap for the controls, double-tap a side ±10 s, swipe for brightness (left) and volume (right), pinch to zoom, lock. Sources, subtitles (and their style), audio tracks and volume boost, quality, speed, zoom, next-episode countdown.
-- **📺 Live TV** (from Stream Goat): M3U playlists (with an XMLTV guide) and Xtream Codes logins. Channel grid with now/next, country and group filters, favourites, recently watched, a TV guide grid, a channel check that hides dead links, and backups from your other lists when a channel fails. CH+/CH− (or ↑ ↓) change channel. New installs start with the public iptv-org and Free-TV lists.
-- **Remote buttons** (Settings → Default home screen → Remote buttons): give a colour, number or app button of your remote a job: open an extension, an app, Live TV or Goat Home from anywhere. They work through the Home-button helper, which Goat Home keeps switched on by itself once it has been allowed to (one debugging command, done by the Default home screen button or `install-goat-home.bat`).
-- **Logs and reports** (Settings → Help): shows what the app was doing, its last crashes and the recent log; **Send a report** uploads it (to paste.rs, passwords, logins and keys taken out) and gives you a short link to pass on, or save it to the Download folder.
-- **Your apps** row (YouTube, Prime Video, JioHotstar…) plus All apps.
-- **Top bar:** free memory, with per-app memory and a "free up" button. Also ads blocked today (NextDNS), clock and weather.
-- **Settings on the TV itself** (no PC needed): Extensions (add a repository with a **code or link**, or one extension by its `.cs3` link; install, update, remove), Live TV sources, ad blocking, animation speed, Google TV recommendations, power button. Each projector change has an undo.
-- **Switch back to the Google TV home any time** from Goat Home's settings on the TV (or `use-original-home.bat` from the PC), and back to Goat Home again.
-- The remote's **Home button** always brings you to Goat Home. The top bar has HDMI input and Wi-Fi shortcuts.
+---
 
-**Adding extensions:** Settings → Extensions (or the **+ Extensions** tile) → type a repository's shortcode, its `repo.json` link or a `cloudstreamrepo://` link → Add → pick the extensions to install. `cloudstreamrepo://` links opened on the TV add the repository directly. Goat Home ships no extensions or repositories.
+## What it does
 
-**Windows scripts** (`windows/`): install, update, switch back, ad blocking on/off, speed tweaks, XGIMI power button. Every script backs up the original setting first and has an undo.
+### Home screen
+- **No ads, no promoted rows.** Home opens on what you were watching, with its artwork filling the screen.
+- **Continue watching:** everything you started, from every extension, with time left and "done by 10:07 PM". Select one to go straight back to where you stopped, with the source that played last time. **Hold OK** on one to *Remove from Continue watching*, *Mark as watched* or open *More info*.
+- **Streaming services row:** **Live TV**, then one tile per installed extension, then **+ Extensions**. Extensions named after a service or studio (Prime Video, Disney+, Hotstar, Marvel, Pixar, Star Wars…) get matching tile artwork; others show their own icon on a background in its colour. **Hold OK on a tile** to move it (← →, then OK) or hide it.
+- **Your apps row** (pinned or most used) and **All apps**. Hold OK on an app to pin, hide or open its info.
+- **Top bar:** clock and weather, free memory (with per-app memory and a "free up" button), ad blocking status (NextDNS), HDMI input and Wi-Fi shortcuts, and Settings.
+
+### Extensions (CloudStream)
+Goat Home runs real CloudStream `.cs3` extensions, the same files the official CloudStream app uses. **You add them yourself:** Settings → Extensions (or the **+ Extensions** tile), type a repository's shortcode, its `repo.json` link or a `cloudstreamrepo://` link, then pick the extensions to install. A single extension can also be added by its `.cs3` link.
+
+Each installed extension opens **like its own app**:
+- **Top bar:** the extension's name or logo, date and time, **Edit catalogue**, **Home**, **My list**, **History**, **Search** and your **profile** (switch profile, edit profile, exit to Goat Home).
+- **Banner:** 10 random titles from the extension, moving by themselves, with ‹ › on the remote, swipe or mouse.
+- **Catalogue rows** from the extension, with **View all** for a whole row.
+- **Edit catalogue:** show, hide and reorder rows.
+- **Search** inside that extension only.
+- **My list**, **History** (with Remove and Clear history) and **Continue watching**.
+- **Hold OK on a poster** for *More info*, *Add to / Remove from My list* or *Hide this title*. Hidden titles come back in Settings → Hidden titles.
+- **Profiles per extension:** each extension can use a different profile ("Dad" in one, "Kids" in another). Each profile has its own Continue watching, My list, history, watched marks and catalogue layout.
+
+### Title page and sources
+Artwork, plot, cast, seasons and episodes, Resume / Play, Trailer, Mark as watched (hold OK on an episode), My list, and **Sources**: every source the extension finds, with its full name, a search box and language and quality chips. You can let it **start the best source by itself** or always choose.
+
+### Player (ExoPlayer)
+Media3 ExoPlayer, the same engine as the official CloudStream app, with FFmpeg audio for Dolby and DTS sound.
+- Starts the source that played last time, otherwise the best one, and moves on to the next source if one fails. A warning appears if a source keeps buffering, with a shortcut to a lower quality.
+- **Bottom bar:** Sources, Subtitles, Audio (tracks and volume boost), Quality, Player engine, Speed, Zoom (Fit, Fill, Stretch), Next episode. **Top:** rotate, picture-in-picture, lock, and the time the episode ends.
+- **Subtitles:** the extension's own, a file of yours, **Search online** (OpenSubtitles) or **Translate** into your language. **Subtitle style** with a live preview: size, colour, font, bold, outline or shadow, background box, height on screen, italic, all capitals, *Remove closed captions* and *Remove ads* ("Subtitles by…" lines).
+- **Skip intro / recap / credits** buttons where skip times are known (AniSkip for anime), and a next-episode countdown when the credits start.
+- **Remote:** OK pauses and shows the controls, ← → jump 10 s, ↑ ↓ show the controls (on Live TV they change channel). **Touch:** tap for the controls, double-tap a side to jump 10 s, swipe on the left for brightness and on the right for volume, pinch to zoom, and lock the screen. **Mouse:** click shows the controls.
+
+### Live TV
+- **M3U playlists** (with an XMLTV guide) and **Xtream Codes** logins, added by you in Settings → Live TV. The app ships no channels or playlists of its own.
+- Channel grid with now and next, country, group and category filters, favourites, recently watched, a **TV guide** grid and search.
+- **Channel check:** finds channels that don't work and hides them, and can hide region-locked channels.
+- If a channel fails, it tries the same channel from your other lists. CH+ and CH− (or ↑ ↓) change channel in the player.
+
+### Settings (on the TV, no PC needed)
+- **Default home screen:** make Goat Home the home screen, the **Home button helper** (the remote's Home button opens Goat Home), *Keep the helper switched on*, and step-by-step instructions with or without a PC.
+- **Remote buttons:** give a colour, number or app button of your remote a job: open an extension, an app, Live TV or Goat Home from anywhere.
+- **Extensions:** repositories, installed extensions (install, update, remove, settings), and player options (start the best source by itself, prepare sources on the title page, update extensions automatically, how long to look for sources, preferred quality and languages).
+- **Live TV:** sources and options.
+- **Hidden titles:** bring back titles you hid.
+- **Updates and backup:** install Goat Home updates from GitHub Releases, and save or restore **one backup file**. The file holds settings, profiles, My list, history, catalogue layouts, repositories, the list of extensions and Live TV sources. Extensions themselves download again after a restore.
+- **Help → Logs and reports:** see what the app was doing and its last crashes, **send a report** (uploaded to paste.rs; passwords, logins, keys and cookies are removed first) and pass on the short link, or save it to the Download folder.
+- **Look:** theme, screen edge margin, colours from artwork, weather.
+- **Projector changes:** ad and tracker blocking (NextDNS), power button behaviour, animation speed, Google TV recommendations. Each one has an undo.
+- **Switch back** to the original Google TV home screen at any time, and back to Goat Home again.
+
+---
+
+## How it works
+
+- **The home screen** (`launcher/src`, Java) is a normal Android TV launcher app (`com.goat.home`). It becomes your home screen through a debugging command that Goat Home can run for you (Settings → Default home screen), or through the Windows scripts.
+- **The Home button helper** is a small accessibility service. It only looks at the Home key, the remote buttons you assign, and which app comes to the front. It never reads what's on screen. It runs in its own process so the remote stays responsive.
+- **Extensions:** `cs-library/` compiles the CloudStream library from pinned upstream sources (`scripts/fetch-upstream.sh`), so `.cs3` extensions link against the same classes as in the official app. Extensions are downloaded from the repositories you add, loaded inside the app, and asked for catalogue rows, search results, title details and video links.
+- **The CloudStream screens** (extension pages, title page, sources, player, Live TV) are in `launcher/kotlin` (Kotlin and Jetpack Compose), ported from [Stream Goat](https://github.com/sherazi5110/stream-goat). The player is Media3 ExoPlayer.
+- **Your data stays on the device:** profiles, My list, history, progress and settings are stored locally. Nothing is sent anywhere unless you send a report or make a backup.
+- **Online services used** (only for the features named): GitHub Releases (app updates), Open-Meteo (weather), OpenSubtitles through the Stremio add-on and Cinemeta (subtitle search), Google Translate (subtitle translation), AniSkip and AniList (skip times), Wikipedia (some extension logos), paste.rs / dpaste.com (reports you choose to send), NextDNS (only if you set it up).
+
+---
 
 ## Set it up with Claude (easiest)
 
 1. Download [this repo](https://github.com/sherazi5110/Goat-HomeApp) (Code → Download ZIP) and unzip it on your Windows PC.
 2. Open the Claude desktop app, connect that folder, and say:
    > Set up Goat Home App on my TV using SETUP-WITH-CLAUDE.md
-3. Claude asks which parts you want and for the keys only you have:
+3. Claude asks which parts you want and for the details only you have:
    - optionally a CloudStream repository (code or link) and a Live TV playlist link;
    - optionally a NextDNS profile.
 
-   It then builds and installs everything, step by step, checking the TV screen as it goes.
+   It then installs everything, step by step, checking the TV screen as it goes.
 
-Your keys only go into `windows/config.bat` on your PC. Nothing is uploaded anywhere else.
+Your details only go into `windows/config.bat` on your PC.
 
 ## Set it up yourself
 
 1. TV: enable Developer options → **Network debugging**.
 2. `windows/get-adb.bat`, then `find-projector.bat`, then `setup-config.bat` (asks for the address, optionally a CloudStream repository and a Live TV playlist, and writes `config.bat` for you).
-   - **Android 11+ / Google TV** (Mi Box S 2nd gen, Chromecast with Google TV, newer TVs) have *Wireless debugging* instead of *Network debugging*: run `pair-device.bat` first, it pairs with the code shown on the TV and saves the address.
+   - **Android 11+ / Google TV** (Mi Box S 2nd gen, Chromecast with Google TV, newer TVs) have *Wireless debugging* instead of *Network debugging*: run `pair-device.bat` first. It pairs with the code shown on the TV and saves the address.
 3. Download `GoatHome.apk` from [Releases → latest](https://github.com/sherazi5110/Goat-HomeApp/releases/latest) into `windows/`, then run `install-goat-home.bat`.
-4. On the TV: Settings → Extensions to add repositories and install extensions; Live TV sources to add playlists.
+4. On the TV: Settings → Extensions to add your repositories and install extensions; Settings → Live TV to add your playlists.
 5. Optional: `ad-block-on.bat`, `speed-up.bat`, `xgimi-power-full-off.bat`.
+
+**Without a PC:** install the APK with any file manager or downloader app, open Goat Home, then Settings → Default home screen → *Make Goat Home the home screen*. It asks you to turn on Network debugging once and allow the prompt.
 
 **Undo:** `use-original-home.bat` puts your old home screen back. `uninstall-goat-home.bat` removes the app. Every tweak has an undo script. Keep the `backup` folder the scripts create.
 
+---
+
 ## Building the APK
 
-GitHub Actions builds it on every change ([Releases → latest](https://github.com/sherazi5110/Goat-HomeApp/releases/latest)), and Goat Home itself can install it: Settings → Updates and backup. Locally (JDK 21 and the Android SDK, platform 36):
+GitHub Actions builds it on every code change ([Releases → latest](https://github.com/sherazi5110/Goat-HomeApp/releases/latest)), and Goat Home can install its own updates (Settings → Updates and backup). To build locally (JDK 21 and the Android SDK, platform 36):
 
 ```bash
 ./scripts/fetch-upstream.sh
@@ -76,7 +122,7 @@ GitHub Actions builds it on every change ([Releases → latest](https://github.c
 ./gradlew :launcher:assembleRelease
 ```
 
-The APK is `launcher/build/outputs/apk/release/launcher-release.apk`. `scripts/fetch-upstream.sh` downloads the pinned CloudStream library sources that `cs-library/` compiles, so real `.cs3` extensions link against the same classes as in the official app. The launcher's own screens are in `launcher/src` (Java); the CloudStream side (extension pages, title page, player, Live TV) is in `launcher/kotlin` (Kotlin + Compose), ported from [Stream Goat](https://github.com/sherazi5110/stream-goat).
+The APK is `launcher/build/outputs/apk/release/launcher-release.apk`.
 
 ### Signing
 
@@ -84,24 +130,43 @@ Release APKs are signed with your own private key, which is never committed (`si
 
 - **GitHub Actions** reads it from the repository secrets `SIGNING_KEYSTORE_BASE64` (the `.jks` file in base64), `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` and `SIGNING_KEY_PASSWORD` (Settings → Secrets and variables → Actions). Without them the release build stops with an error.
 - **Local builds** read `signing-key/keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`). Without it they use Android's debug key, which is fine for testing but can't update a copy signed with your key.
-- **A new key** (only if you have none; keep it backed up, a lost key means reinstalling the app):
+- **A new key** (only if you have none; keep it backed up, because a lost key means reinstalling the app):
 
 ```bash
 keytool -genkeypair -keystore goat-home-release.jks -storetype PKCS12 -alias goathome -keyalg RSA -keysize 4096 -validity 11000 -dname "CN=Goat Home App"
 ```
 
-## Credits
-
-- [CloudStream](https://github.com/recloudstream/cloudstream) (the extension library) and [Stream Goat](https://github.com/sherazi5110/stream-goat) (extension loading, title page, sources, Live TV).
-- Default Live TV lists: [iptv-org](https://github.com/iptv-org), [Free-TV/IPTV](https://github.com/Free-TV/IPTV).
-- Player: [Media3 ExoPlayer](https://github.com/androidx/media), [NextLib](https://github.com/anilbeesetti/nextlib) FFmpeg audio.
-- Font: Manrope (SIL Open Font License).
-
-Not affiliated with XGIMI, Google, CloudStream or any streaming service. Goat Home ships no extensions, repositories or video; what you install and watch is up to you.
+---
 
 ## Troubleshooting
 
+- **Something doesn't work:** right after it happens, open Settings → Help → Logs and reports → **Send a report** and share the link with whoever helps you.
+- **The Home button helper keeps switching off:** Settings → Default home screen → Home button helper. Once Goat Home is allowed to switch it on through debugging, it turns it back on by itself.
 - **Coming from the old Horizon Home?** Goat Home App is a new app (`com.goat.home`, its own signing key): install it, make it the home screen with `use-goat-home.bat`, then remove the old one with `adb uninstall com.horizon.home`.
-- **`'Projector' is not recognized…` / `syntax is incorrect` / `Can't reach the projector at .`** — your `config.bat` lost its formatting (usually from editing it in a chat or a word processor). Delete it and run `setup-config.bat`.
-- **Mi Box S 2nd gen / Chromecast with Google TV / other Android 11+ devices** — turn on Developer options (Settings → System → About → click *Android TV OS build* 7 times), then Developer options → *Wireless debugging* → on, and run `pair-device.bat`. The port can change after a restart; just run it again.
-- **"Unauthorized"** — accept the *Allow debugging* prompt on the TV (tick *Always allow*).
+- **`'Projector' is not recognized…` / `syntax is incorrect` / `Can't reach the projector at .`:** your `config.bat` lost its formatting (usually from editing it in a chat or a word processor). Delete it and run `setup-config.bat`.
+- **Mi Box S 2nd gen / Chromecast with Google TV / other Android 11+ devices:** turn on Developer options (Settings → System → About → select *Android TV OS build* 7 times), then Developer options → *Wireless debugging* → on, and run `pair-device.bat`. The port can change after a restart; just run it again.
+- **"Unauthorized":** accept the *Allow debugging* prompt on the TV (tick *Always allow*).
+
+---
+
+## Disclaimer
+
+- Goat Home App is a **home screen (launcher) and a media player**. It **does not come with any content, extensions, repositories or playlists**, and it does not host, store, index or link to any video.
+- **You add your own** extensions, repositories and Live TV playlists. They are made and run by third parties that have nothing to do with this project. What they show, and whether you may watch it, is between you and them.
+- **You are responsible** for what you install and watch, and for following the laws and terms of service that apply to you.
+- The developers have **no control over and accept no responsibility for** third-party extensions, repositories, playlists or the content they provide.
+- Service and studio names and logos shown on tiles (for extensions named after them) are trademarks of their owners and are used only to identify them. Goat Home App is **not affiliated with or endorsed by** XGIMI, Google, CloudStream, or any streaming service or studio.
+- The software is provided **as is**, without warranty of any kind (see [LICENSE](LICENSE)).
+
+---
+
+## Credits
+
+- **Original author:** Goat Home App began as a fork of **[Horizon](https://github.com/jyotprakash101/horizon) by [jyotprakash101](https://github.com/jyotprakash101)**, the ad-free Android TV launcher whose home screen, Windows setup scripts and projector tweaks this app is built on. Thank you!
+- [CloudStream](https://github.com/recloudstream/cloudstream): the extension library and format.
+- [Stream Goat](https://github.com/sherazi5110/stream-goat): extension loading, title page, sources, player controls and Live TV.
+- [Media3 ExoPlayer](https://github.com/androidx/media) and [NextLib](https://github.com/anilbeesetti/nextlib) (FFmpeg audio).
+- Tile artwork: [nuvio-art / nuvio-assets](https://github.com/ImKaptain) by ImKaptain and [prism-wallpapers](https://github.com/bramst0ne/prism-wallpapers) by bramst0ne.
+- Font: Manrope (SIL Open Font License).
+
+Released under the [MIT License](LICENSE); the original copyright notice is kept.
