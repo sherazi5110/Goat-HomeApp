@@ -31,9 +31,17 @@ jobs:
           cp launcher/build/outputs/apk/release/launcher-release.apk GoatHome.apk
       - uses: actions/upload-artifact@v4
         with: { name: GoatHome, path: GoatHome.apk }
-      - name: Publish as the "latest" release
+      - name: Publish as the "latest" release and as this version's release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
+          VERSION=$(grep -oP 'VERSION_NAME"\) \?: "\K[^"]+' launcher/build.gradle.kts)
           gh release delete latest -y --cleanup-tag 2>/dev/null || true
-          gh release create latest GoatHome.apk -t "Goat Home App (latest build)" \
-            -n "Built automatically from commit ${GITHUB_SHA::7}. Install with windows/install-goat-home.bat."
+          gh release create latest GoatHome.apk -t "Goat Home App $VERSION (latest build)" \
+            -n "Version $VERSION, built automatically from commit ${GITHUB_SHA::7}. Install with windows/install-goat-home.bat."
+          # Each version also gets its own release (v0.0.1…), kept when later builds replace "latest".
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" GoatHome.apk --clobber
+          else
+            gh release create "v$VERSION" GoatHome.apk -t "Goat Home App $VERSION" --target "$GITHUB_SHA" \
+              -n "Goat Home App version $VERSION (commit ${GITHUB_SHA::7})."
+          fi
